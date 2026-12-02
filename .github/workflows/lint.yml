@@ -38,4 +38,4 @@ jobs:
           uv --version
 
       - name: Run Python linter
-        run: uvx ruff check .
+        run: uvx ruff==0.13.2 check .
