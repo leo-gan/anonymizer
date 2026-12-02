@@ -19,14 +19,18 @@ import os
 import time
 from typing import Dict, Iterable, List, Optional, Tuple
 
-from langchain_text_splitters import RecursiveCharacterTextSplitter
-
 from pdf_anonymizer_core.call_llm import identify_entities_with_llm
 from pdf_anonymizer_core.conf import DEFAULT_CHUNK_OVERLAP, DEFAULT_REGEX_PATTERNS
-from pdf_anonymizer_core.load_and_extract import load_and_extract_text_from_file
+from pdf_anonymizer_core.load_and_extract import (
+    load_and_extract_text_from_file,
+    split_text_safe,
+)
 from pdf_anonymizer_core.gazetteers import apply_deny_list, apply_keep_list
 from pdf_anonymizer_core.operators import apply_operator, operator_for_type
-from pdf_anonymizer_core.regex_ner import extract_entities_via_regex
+from pdf_anonymizer_core.regex_ner import (
+    extract_entities_many_via_regex,
+    extract_entities_via_regex,
+)
 from pdf_anonymizer_core.span_ner import extract_entities_via_ner
 from pdf_anonymizer_core.spans import locate_spans, replace_entities
 from pdf_anonymizer_core.tables import (
@@ -54,6 +58,8 @@ from pdf_anonymizer_core.word import (
 )
 from pdf_anonymizer_core.utils import seed_placeholder_state
 from pdf_anonymizer_core.validators import LIKE_SUFFIX, parent_type, type_matches_filter
+
+_DEFAULT_REGEX_EXTRACTOR = extract_entities_via_regex
 
 _TYPE_PRIORITY = {
     "CREDIT_CARD": 15,
@@ -606,7 +612,6 @@ def _split_oversized_row(
     cells: List[TableCell],
     labels: Dict[int, str],
     characters_to_anonymize: int,
-    splitter: RecursiveCharacterTextSplitter,
 ) -> List[str]:
     blocks: List[str] = []
     row_header = f"## Row {row}"
@@ -616,7 +621,11 @@ def _split_oversized_row(
         if len(line) <= characters_to_anonymize:
             blocks.append(f"{row_header}\n{line}")
             continue
-        chunks = splitter.split_text(cell.search_text)
+        chunks = split_text_safe(
+            cell.search_text,
+            chunk_size=max(characters_to_anonymize, 1),
+            chunk_overlap=0,
+        )
         total = max(len(chunks), 1)
         address = f"{sheet_name}!{column_letter(cell.column)}{cell.row}"
         if not chunks:
@@ -631,10 +640,6 @@ def _split_oversized_row(
 
 def build_llm_batches(doc: TableDocument, characters_to_anonymize: int) -> List[str]:
     """Row-addressed LLM prompts. Overlap is not applied across rows."""
-    splitter = RecursiveCharacterTextSplitter(
-        chunk_size=max(characters_to_anonymize, 1),
-        chunk_overlap=0,
-    )
     batches: List[str] = []
     for sheet in doc.sheets:
         labels = header_labels(sheet)
@@ -657,7 +662,6 @@ def build_llm_batches(doc: TableDocument, characters_to_anonymize: int) -> List[
                         cells,
                         labels,
                         characters_to_anonymize,
-                        splitter,
                     )
                 )
             else:
@@ -728,14 +732,23 @@ def anonymize_tabular_file(
     cells = list(iter_cells(doc))
     collected_entities: List[dict] = []
 
-    for cell in cells:
-        if not cell.search_text or cell.kind not in REGEX_CELL_KINDS:
-            continue
-        collected_entities.extend(
-            extract_entities_via_regex(cell.search_text, regex_patterns)
-        )
+    regex_texts = [
+        cell.search_text
+        for cell in cells
+        if cell.search_text and cell.kind in REGEX_CELL_KINDS
+    ]
+    if regex_texts:
+        if extract_entities_via_regex is _DEFAULT_REGEX_EXTRACTOR:
+            for batch in extract_entities_many_via_regex(regex_texts, regex_patterns):
+                collected_entities.extend(batch)
+        else:
+            for cell_text in regex_texts:
+                collected_entities.extend(
+                    extract_entities_via_regex(cell_text, regex_patterns)
+                )
         if use_ner:
-            collected_entities.extend(extract_entities_via_ner(cell.search_text))
+            for cell_text in regex_texts:
+                collected_entities.extend(extract_entities_via_ner(cell_text))
 
     if use_llm:
         batches = build_llm_batches(doc, characters_to_anonymize)
@@ -847,22 +860,31 @@ def anonymize_docx_file(
     blocks = list(doc.blocks)
     collected_entities: List[dict] = []
 
-    for block in blocks:
-        if not block.search_text:
-            continue
-        collected_entities.extend(
-            extract_entities_via_regex(block.search_text, regex_patterns)
-        )
+    block_texts = [block.search_text for block in blocks if block.search_text]
+    if block_texts:
+        if extract_entities_via_regex is _DEFAULT_REGEX_EXTRACTOR:
+            for batch in extract_entities_many_via_regex(block_texts, regex_patterns):
+                collected_entities.extend(batch)
+        else:
+            for block_text in block_texts:
+                collected_entities.extend(
+                    extract_entities_via_regex(block_text, regex_patterns)
+                )
         if use_ner:
-            collected_entities.extend(extract_entities_via_ner(block.search_text))
+            for block_text in block_texts:
+                collected_entities.extend(extract_entities_via_ner(block_text))
 
     full_text = flatten_docx_for_review(doc, anonymized=False)
     if use_llm:
-        splitter = RecursiveCharacterTextSplitter(
-            chunk_size=max(characters_to_anonymize, 1),
-            chunk_overlap=max(chunk_overlap, 0),
+        chunks = (
+            split_text_safe(
+                full_text,
+                chunk_size=max(characters_to_anonymize, 1),
+                chunk_overlap=max(chunk_overlap, 0),
+            )
+            if full_text.strip()
+            else []
         )
-        chunks = splitter.split_text(full_text) if full_text.strip() else []
         for i, chunk in enumerate(chunks):
             logging.info(f"Identifying entities in Word chunk {i + 1}/{len(chunks)}...")
             llm_entities = identify_entities_with_llm(

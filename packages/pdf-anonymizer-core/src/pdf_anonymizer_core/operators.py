@@ -17,6 +17,7 @@ from typing import Dict, Iterable, Optional
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from pdf_anonymizer_core._native_loader import get_native
 from pdf_anonymizer_core.validators import parent_type
 
 logger = logging.getLogger(__name__)
@@ -134,6 +135,9 @@ def encrypt_value(original: str, secret: str) -> str:
     """AES-256-GCM token. Same secret + same text always yields the same token."""
     if not secret:
         raise ValueError(ENCRYPT_SECRET_MESSAGE)
+    native = get_native()
+    if native is not None:
+        return str(native.vault_encrypt_value(original, secret))
     key = _encrypt_key(secret)
     nonce = hmac.new(key, original.encode("utf-8"), hashlib.sha256).digest()[:12]
     cipher = AESGCM(key).encrypt(nonce, original.encode("utf-8"), ENCRYPT_AAD)
@@ -150,6 +154,9 @@ def decrypt_value(token: str, secret: str) -> str:
     """Reverse ``encrypt_value``. Raises ValueError on a bad token or secret."""
     if not secret:
         raise ValueError(ENCRYPT_SECRET_MESSAGE)
+    native = get_native()
+    if native is not None:
+        return str(native.vault_decrypt_value(token, secret))
     raw = token.strip()
     if not looks_like_encrypt_token(raw):
         raise ValueError("Not an encrypt token.")
@@ -177,6 +184,9 @@ def restore_encrypt_tokens(text: str, secret: str) -> str:
     """Replace every ``ENC1_`` token. Unknown or wrong-key tokens stay as-is."""
     if not secret or ENCRYPT_PREFIX not in text:
         return text
+    native = get_native()
+    if native is not None:
+        return str(native.vault_restore_encrypt_tokens(text, secret))
 
     def _replace(match: re.Match[str]) -> str:
         try:

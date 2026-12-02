@@ -1,17 +1,11 @@
 name: Release
 
-# Create a GitHub Release (tag vX.Y.Z) to build the packages, attach
-# wheels and sdists plus SHA-256 sums, sign a build attestation for
-# those files, and publish to PyPI. PyPI trusted publishing already
-# stores a publish attestation on each upload.
-#
-# PyPI uses Trusted Publishing (OIDC). No API token is stored in this repo.
-# One-time setup on each PyPI project (id-extract, pdf-anonymizer-core,
-# pdf-anonymizer-cli, and pdf-anonymizer-api): add a GitHub trusted publisher
-#   owner: leo-gan
-#   repository: anonymizer
-#   workflow: release.yml
-#   environment: pypi
+# Create a GitHub Release (tag vX.Y.Z) to build:
+#   - Multi-platform PyO3 abi3 wheels (+ sdist) for id-extract and pdf-anonymizer-core
+#   - Pure-Python wheels (+ sdist) for pdf-anonymizer-cli and pdf-anonymizer-api
+#   - Standalone zero-Python binaries (id-extract, anonymizer-server)
+# Attach all artifacts + SHA256SUMS + build provenance attestation, and publish
+# Python packages via PyPI Trusted Publishing (OIDC).
 
 on:
   release:
@@ -22,73 +16,186 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  build-native-wheels:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            manylinux: auto
+          - os: ubuntu-latest
+            target: aarch64-unknown-linux-gnu
+            manylinux: auto
+          - os: macos-14
+            target: aarch64-apple-darwin
+            manylinux: ""
+          - os: macos-13
+            target: x86_64-apple-darwin
+            manylinux: ""
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            manylinux: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Build id-extract abi3 wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          working-directory: packages/id-extract
+          args: --release --out ../../dist-wheels
+          manylinux: ${{ matrix.manylinux }}
+
+      - name: Build pdf-anonymizer-core abi3 wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          working-directory: packages/pdf-anonymizer-core
+          args: --release --out ../../dist-wheels
+          manylinux: ${{ matrix.manylinux }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-${{ matrix.target }}
+          path: dist-wheels/
+
+  build-sdist-and-pure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+          enable-cache: true
+
+      - name: Build id-extract and core sdists
+        uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          working-directory: packages/id-extract
+          args: --out ../../dist-pure
+
+      - name: Build core sdist
+        uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          working-directory: packages/pdf-anonymizer-core
+          args: --out ../../dist-pure
+
+      - name: Build pure-Python CLI and API packages
+        run: |
+          make build-cli
+          make build-api
+          mkdir -p dist-pure
+          cp packages/pdf-anonymizer-cli/dist/* dist-pure/
+          cp packages/pdf-anonymizer-api/dist/* dist-pure/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pure-and-sdists
+          path: dist-pure/
+
+  build-binaries:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            ext: ""
+          - os: macos-14
+            target: aarch64-apple-darwin
+            ext: ""
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            ext: ".exe"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build standalone Rust binaries
+        shell: bash
+        run: |
+          cargo build --release --locked --target ${{ matrix.target }} -p id-extract-cli -p anonymizer-server
+          mkdir -p dist-bins
+          cp target/${{ matrix.target }}/release/id-extract${{ matrix.ext }} dist-bins/id-extract-${{ matrix.target }}${{ matrix.ext }}
+          cp target/${{ matrix.target }}/release/anonymizer-server${{ matrix.ext }} dist-bins/anonymizer-server-${{ matrix.target }}${{ matrix.ext }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries-${{ matrix.target }}
+          path: dist-bins/
+
+  package-and-attest:
+    needs: [build-native-wheels, build-sdist-and-pure, build-binaries]
     runs-on: ubuntu-latest
     permissions:
       id-token: write
       contents: read
       attestations: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/download-artifact@v4
         with:
-          python-version: "3.10"
+          path: all-artifacts
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v3
-        with:
-          version: "latest"
-          enable-cache: true
-
-      - name: Build id-extract, core, CLI, and API
+      - name: Consolidate release artifacts and SHA-256 sums
         run: |
-          make build-id-extract
-          make build-core
-          make build-cli
-          make build-api
           mkdir -p dist
-          cp packages/id-extract/dist/* dist/
-          cp packages/pdf-anonymizer-core/dist/* dist/
-          cp packages/pdf-anonymizer-cli/dist/* dist/
-          cp packages/pdf-anonymizer-api/dist/* dist/
+          find all-artifacts -type f -exec cp {} dist/ \;
           (cd dist && sha256sum * > SHA256SUMS)
           echo "### SHA-256" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           cat dist/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
-      # Subjects are the distribution files. SHA256SUMS is a copy of
-      # those digests for people who download the GitHub Release.
       - name: Attest build provenance
         uses: actions/attest@v4
         with:
           subject-path: |
             dist/*.whl
             dist/*.tar.gz
+            dist/id-extract-*
+            dist/anonymizer-server-*
 
-      - name: Upload distributions
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: python-packages
+          name: release-bundle
           path: dist/
 
   attach-release-assets:
     if: github.event_name == 'release'
-    needs: build
+    needs: package-and-attest
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Download distributions
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
-          name: python-packages
+          name: release-bundle
           path: dist
 
-      - name: Attach wheels and checksums to the GitHub Release
+      - name: Attach release files and checksums
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -96,7 +203,7 @@ jobs:
             --repo "${{ github.repository }}" --clobber
 
   publish-pypi:
-    needs: build
+    needs: package-and-attest
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -105,23 +212,26 @@ jobs:
       id-token: write
       contents: read
     steps:
-      - name: Download distributions
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
-          name: python-packages
+          name: release-bundle
           path: dist
 
-      - name: Split distributions by project
+      - name: Split Python distributions by project
         run: |
-          rm -f dist/SHA256SUMS
           mkdir -p dist-id-extract dist-core dist-cli dist-api
           mv dist/id_extract-* dist-id-extract/
           mv dist/pdf_anonymizer_core-* dist-core/
           mv dist/pdf_anonymizer_cli-* dist-cli/
           mv dist/pdf_anonymizer_api-* dist-api/
 
-      # Existing PyPI projects. A new project name fails OIDC publish
-      # until a pending trusted publisher exists for that exact name.
+      - name: Publish id-extract
+        continue-on-error: true
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
+          packages-dir: dist-id-extract
+
       - name: Publish pdf-anonymizer-core
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
@@ -140,10 +250,3 @@ jobs:
         with:
           skip-existing: true
           packages-dir: dist-api
-
-      - name: Publish id-extract
-        continue-on-error: true
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          skip-existing: true
-          packages-dir: dist-id-extract

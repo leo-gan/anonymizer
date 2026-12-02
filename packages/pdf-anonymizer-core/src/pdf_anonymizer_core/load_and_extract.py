@@ -58,6 +58,53 @@ def _reject_empty_pdf_extract(file_path: str, *, ocr_attempted: bool = False) ->
     raise ValueError(OCR_OFF_EMPTY_MESSAGE)
 
 
+def split_text_safe(
+    text: str,
+    chunk_size: int = 100000,
+    chunk_overlap: int = 0,
+    *,
+    markdown: bool = False,
+) -> List[str]:
+    """Split text into chunks without quadratic character-by-character fallback.
+
+    LangChain's splitters append ``""`` as a final separator, which calls
+    ``list(segment)`` and ``pop(0)`` per character on long separator-free runs
+    (turning a 100 MB file into a >25 min / 1.9 GiB stall). Stripping ``""``
+    and slicing any oversized remainder directly keeps normal Markdown/prose
+    splitting identical while staying linear in ``len(text)``.
+    """
+    if not text:
+        return []
+    safe_size = max(int(chunk_size), 1)
+    safe_overlap = min(max(int(chunk_overlap), 0), max(safe_size - 1, 0))
+    splitter = (
+        MarkdownTextSplitter(chunk_size=safe_size, chunk_overlap=safe_overlap)
+        if markdown
+        else RecursiveCharacterTextSplitter(
+            chunk_size=safe_size, chunk_overlap=safe_overlap
+        )
+    )
+    splitter._separators = [sep for sep in splitter._separators if sep]
+    raw_chunks = splitter.split_text(text)
+
+    chunks: List[str] = []
+    step = max(safe_size - safe_overlap, 1)
+    for chunk in raw_chunks:
+        if len(chunk) <= safe_size:
+            chunks.append(chunk)
+            continue
+        pos = 0
+        chunk_len = len(chunk)
+        while pos < chunk_len:
+            piece = chunk[pos : pos + safe_size]
+            if piece:
+                chunks.append(piece)
+            if pos + safe_size >= chunk_len:
+                break
+            pos += step
+    return chunks
+
+
 def load_and_extract_text_from_pdf(
     file_path: str,
     characters_to_anonymize: int = 100000,
@@ -78,29 +125,24 @@ def load_and_extract_text_from_pdf(
     try:
         md_text = pymupdf4llm.to_markdown(file_path, show_progress=False)
         if (md_text or "").strip():
-            splitter = MarkdownTextSplitter(
-                chunk_size=characters_to_anonymize, chunk_overlap=chunk_overlap
+            return md_text, split_text_safe(
+                md_text, characters_to_anonymize, chunk_overlap, markdown=True
             )
-            docs = splitter.create_documents([md_text])
-            return md_text, [doc.page_content for doc in docs]
 
         if ocr:
             ocr_text, words = ocr_pdf(file_path)
             if (ocr_text or "").strip():
                 store_pdf_layout(file_path, words)
-                splitter = RecursiveCharacterTextSplitter(
-                    chunk_size=characters_to_anonymize, chunk_overlap=chunk_overlap
+                return ocr_text, split_text_safe(
+                    ocr_text, characters_to_anonymize, chunk_overlap, markdown=False
                 )
-                docs = splitter.create_documents([ocr_text])
-                return ocr_text, [doc.page_content for doc in docs]
             _reject_empty_pdf_extract(file_path, ocr_attempted=True)
 
         _reject_empty_pdf_extract(file_path, ocr_attempted=False)
-        splitter = MarkdownTextSplitter(
-            chunk_size=characters_to_anonymize, chunk_overlap=chunk_overlap
+        text = md_text or ""
+        return text, split_text_safe(
+            text, characters_to_anonymize, chunk_overlap, markdown=True
         )
-        docs = splitter.create_documents([md_text or ""])
-        return md_text or "", [doc.page_content for doc in docs]
     except FileNotFoundError as e:
         logging.error(f"Error: The file at {file_path} was not found.")
         raise e
@@ -152,30 +194,24 @@ def load_and_extract_text_from_file(
         elif file_extension == ".md":
             with open(file_path, "r", encoding="utf-8") as f:
                 text = f.read()
-            splitter = MarkdownTextSplitter(
-                chunk_size=characters_to_anonymize, chunk_overlap=chunk_overlap
+            return text, split_text_safe(
+                text, characters_to_anonymize, chunk_overlap, markdown=True
             )
-            docs = splitter.create_documents([text])
-            return text, [doc.page_content for doc in docs]
         elif file_extension == ".txt":
             with open(file_path, "r", encoding="utf-8") as f:
                 text = f.read()
-            splitter = RecursiveCharacterTextSplitter(
-                chunk_size=characters_to_anonymize, chunk_overlap=chunk_overlap
+            return text, split_text_safe(
+                text, characters_to_anonymize, chunk_overlap, markdown=False
             )
-            docs = splitter.create_documents([text])
-            return text, [doc.page_content for doc in docs]
         else:
             logging.warning(
                 f"Unsupported file type: {file_extension}. Treating as plain text."
             )
             with open(file_path, "r", encoding="utf-8") as f:
                 text = f.read()
-            splitter = RecursiveCharacterTextSplitter(
-                chunk_size=characters_to_anonymize, chunk_overlap=chunk_overlap
+            return text, split_text_safe(
+                text, characters_to_anonymize, chunk_overlap, markdown=False
             )
-            docs = splitter.create_documents([text])
-            return text, [doc.page_content for doc in docs]
     except FileNotFoundError as e:
         logging.error(f"Error: The file at {file_path} was not found.")
         raise e

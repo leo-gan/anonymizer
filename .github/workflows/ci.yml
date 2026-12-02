@@ -18,6 +18,19 @@ jobs:
         with:
           python-version: '3.10'
 
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Rust clippy and tests
+        run: |
+          cargo clippy --workspace -- -D warnings
+          cargo test -p id-extract-core -p anonymizer-core-rs -p anonymizer-vault -p id-extract-cli -p anonymizer-server
+
       - name: Install uv
         run: |
           curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -28,7 +41,9 @@ jobs:
         run: make install
 
       - name: Run tests with coverage
-        run: make test-cov
+        run: |
+          make test-cov
+          ANONYMIZER_PURE_PYTHON=1 uv run pytest tests/test_spans.py tests/test_table_privacy.py tests/test_mapping_crypto.py -q
 
       - name: Public eval table
         run: uv run python scripts/eval_public_table.py --output public_eval_table.md

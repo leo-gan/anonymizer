@@ -12,6 +12,8 @@ import re
 from pathlib import Path
 from typing import Dict, Iterable, List, Sequence
 
+from pdf_anonymizer_core._native_loader import get_native
+
 
 def load_phrase_list(path: str) -> List[str]:
     """Load one phrase per line. Blank lines and # comments are ignored."""
@@ -45,10 +47,28 @@ def apply_deny_list(
     text: str, entities: Sequence[Dict[str, str]], phrases: Iterable[str]
 ) -> List[Dict[str, str]]:
     """Add a CUSTOM entity for each deny-list phrase that appears in ``text``."""
-    extra: List[Dict[str, str]] = []
+    phrase_list = [phrase for phrase in phrases if phrase]
+    if not text or not phrase_list:
+        return list(entities)
     already = {(entity.get("text") or "").lower() for entity in entities}
-    for phrase in phrases:
-        if not phrase or phrase.lower() in already:
+    native = get_native()
+    if native is not None:
+        found_list = native.find_deny_list_hits(text, already, phrase_list)
+        extra = [
+            {
+                "text": found,
+                "type": "CUSTOM",
+                "base_form": found,
+                "score": 1.0,
+                "source": "deny-list",
+            }
+            for found in found_list
+        ]
+        return list(entities) + extra
+
+    extra = []
+    for phrase in phrase_list:
+        if phrase.lower() in already:
             continue
         match = re.search(re.escape(phrase), text, flags=re.IGNORECASE)
         if not match:
