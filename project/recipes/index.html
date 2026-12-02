@@ -4025,7 +4025,7 @@
 - All processing (including LLM calls) is local.</p>
 <hr />
 <h2 id="regex-only-offline-no-language-model">Regex-only / offline (no language model)<a class="headerlink" href="#regex-only-offline-no-language-model" title="Permanent link">&para;</a></h2>
-<p>Air-gapped machines, structured logs, or a cheap first pass: skip the model. Only the RE2 regex stage runs. Checksums (<code>IBAN_LIKE_1</code>), <code>--countries</code>, <code>--operator</code>, leftover scan, and linkage-risk still run. <strong>Names and identity clues will be missed.</strong></p>
+<p>Air-gapped machines, structured logs, or a cheap first pass: skip the model. Only the linear-time Rust regex stage (<code>id-extract</code>) runs. Checksums (<code>IBAN_LIKE_1</code>), <code>--countries</code>, <code>--operator</code>, leftover scan, and linkage-risk still run. <strong>Names and identity clues will be missed.</strong></p>
 <p><strong>CLI</strong></p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>pdf-anonymizer<span class="w"> </span>run<span class="w"> </span>access.log<span class="w"> </span>--no-llm
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="c1"># or</span>
@@ -4338,12 +4338,11 @@
 </span></code></pre></div>
 <hr />
 <h2 id="wrong-looking-numbers-are-not-treated-as-found">Wrong-looking numbers are not treated as found<a class="headerlink" href="#wrong-looking-numbers-are-not-treated-as-found" title="Permanent link">&para;</a></h2>
-<p>A digit sequence can match the syntax of a card number, IBAN, or national ID while being a typo, order ID, or synthetic placeholder (<code>1234-5678-9012-3456</code>). After the RE2 regex pass matches the shape, the detector runs a checksum validator where a standard check digit exists (e.g., Luhn for cards, ISO 13616 mod-97 for IBAN, ISO 3779 for VIN, and selected national IDs):</p>
+<p>A digit sequence can match the syntax of a card number, IBAN, or national ID while being a typo, order ID, or synthetic placeholder (<code>1234-5678-9012-3456</code>). After the linear-time regex pass matches the shape, the detector runs a native checksum validator where a standard check digit exists (26 validators total — Luhn for cards, ISO 13616 mod-97 for IBAN, Verhoeff for Aadhaar, ISO 3779 for VIN, and national weighted sums):</p>
 <ul>
 <li>If the sum <strong>passes</strong>, the stand-in keeps the real name: <code>IBAN_1</code>, <code>CREDIT_CARD_2</code>.</li>
-<li>If the sum <strong>fails</strong>, the number is <strong>still hidden</strong>. The stand-in says so: <code>IBAN_LIKE_1</code>, <code>CREDIT_CARD_LIKE_1</code>. A mistyped IBAN does not stay on the page.</li>
+<li>If the sum <strong>fails</strong>, most types are <strong>still hidden</strong> with a <code>_LIKE</code> suffix (<code>IBAN_LIKE_1</code>, <code>CREDIT_CARD_LIKE_1</code>) so a mistyped IBAN does not stay on the page; strict bare-digit patterns (such as <code>RTN_US</code> or <code>NHS_GB</code>) are dropped to avoid noise. See <a href="../../id-extract/checksums/">Check-Digit Algorithms</a> for the full 26-validator list and policy table.</li>
 </ul>
-<p>What gets this extra check today: credit cards, IBANs, vehicle identification numbers, US medical NPI, Canadian SIN, Spanish DNI/NIE, Chinese resident ID, Indian Aadhaar, Brazilian CPF, Italian tax code, and Polish PESEL.</p>
 <p>What does <strong>not</strong>: emails, phones, names, and any type with no well-known extra digit. Those stay “shape only” and never get a <code>_LIKE</code> label.</p>
 <p>You do not turn this on or off. It always runs on the regex stage. The search patterns themselves did not change.</p>
 <p>If you pass a type list (<code>--anonymized-entities</code>) with <code>IBAN</code>, mistyped IBANs (<code>IBAN_LIKE</code>) are included. You do not have to list both.</p>
@@ -4482,9 +4481,19 @@
 </span></code></pre></div>
 <hr />
 <h2 id="processing-very-large-documents">Processing Very Large Documents<a class="headerlink" href="#processing-very-large-documents" title="Permanent link">&para;</a></h2>
-<p>The text path reads the whole file, then splits it into chunks for the detectors. It does not stream the bytes, and memory grows with the file. CSV, Excel, and <code>.docx</code> are a different path: they load the package in memory and are refused above 50 MiB. Spreadsheets also stop at 500,000 non-empty cells. Word also stops at 100,000 non-empty paragraphs. See <a href="#anonymize-a-csv-or-excel-roster">Anonymize a CSV or Excel roster</a> and <a href="#anonymize-a-word-document">Anonymize a Word document</a>.</p>
-<p>A regex-only run of a synthetic 100 MB text file (one email, then filler) is the measured point. The harness is <code>scripts/bench_large_text.py</code>. Pull-request CI runs that harness on 20 KB so the script still executes. It does not re-time the 100 MB file, because the duration depends on the machine.</p>
-<p>On 27 October 2026 the harness was started on a 100 MB file on Linux 6.8.0-138-generic (x86_64). After 25 minutes and 8 seconds the process was still using one full core, and its peak resident set was 1,947,280 KiB (about 1.86 GiB). The run was stopped there. The file was one email followed by filler, and the profile was regex-only. That measurement is a lower bound on the time. It is not evidence that a 1 GB file succeeds.</p>
+<p>The default text path (<code>anonymize_file</code>) reads the whole file into memory, then splits it into chunks via <code>split_text_safe</code> (avoiding character-by-character splitting on long separator-free runs). In-memory CSV, Excel, and <code>.docx</code> loading (<code>load_table</code> / <code>load_docx</code>) enforces hard limits of 50 MiB on disk (plus 500,000 non-empty cells for spreadsheets and 100,000 non-empty paragraphs for Word). See <a href="#anonymize-a-csv-or-excel-roster">Anonymize a CSV or Excel roster</a> and <a href="#anonymize-a-word-document">Anonymize a Word document</a>.</p>
+<p>For constant-memory streaming when a known mapping is already built — or for zero-Python regex-only logs — use the Rust-backed streaming paths:</p>
+<ul>
+<li><strong>Streaming text replacement (SDK):</strong> <code>pdf_anonymizer_core.spans.replace_entities_file(in_path, out_path, entity_texts, mapping)</code> streams chunk-by-chunk with an overlap lookahead window in bounded memory.</li>
+<li><strong>Streaming CSV replacement (SDK):</strong> <code>pdf_anonymizer_core.tables.stream_anonymize_csv_file(source_path, dest_path, mapping, entity_texts)</code> streams row-by-row via the Rust <code>csv</code> crate without the 50 MiB / 500,000-cell in-memory cap.</li>
+<li><strong>Zero-Python streaming CLI:</strong> The standalone Rust <code>id-extract</code> binary (<code>id-extract scan app.log --line-by-line --format jsonl</code> or <code>id-extract scrub</code>) scans and scrubs plain text or logs with minimal memory footprint.</li>
+</ul>
+<p>A regex-only run of a synthetic 100 MB text file (one email, then filler) is the measured point via <code>scripts/bench_large_text.py</code> (PR CI runs the same harness at 20 KB to verify it executes):</p>
+<ul>
+<li><strong>v0.37.0 (chunker fix + Rust <code>id-extract</code> &amp; <code>_native</code> span kernel):</strong> completed 100 MB in <strong>0.586 s</strong> with <strong>553 MiB</strong> peak RSS (<code>13.377 s</code> / <code>550 MiB</code> RSS in pure Python after the chunker fix alone).</li>
+<li><strong>Historical baseline (27 October 2026, pre-v0.37.0):</strong> stopped after <strong>25 minutes and 8 seconds</strong> with <strong>1.86 GiB</strong> peak RSS while still running.</li>
+</ul>
+<p>On realistic prose (641 KB, 100 entities, ~30k spans), <code>spans.replace_entities</code> runs in <strong>0.0089 s</strong> via Rust <code>aho-corasick</code> (<strong>0.0534 s</strong> in pure Python), down from <strong>12.414 s</strong> prior to v0.37.0. Note that default <code>anonymize_file</code> still holds the full prose string in memory and is not a tested 1 GB stream; use the streaming helpers or standalone binary for multi-hundred-megabyte files.</p>
 <p><strong>Practical tips</strong></p>
 <ul>
 <li>Start with the <code>best-cost</code> profile (larger chunks, fewer LLM calls).</li>
@@ -4668,7 +4677,7 @@
 <p>This is tests and scripts only. It is not a legal privacy proof.</p>
 <hr />
 <h2 id="advanced-custom-first-stage-regex-sdk-only">Advanced: Custom First-Stage Regex (SDK only)<a class="headerlink" href="#advanced-custom-first-stage-regex-sdk-only" title="Permanent link">&para;</a></h2>
-<p>The hybrid approach runs a fast deterministic RE2 (google-re2) regex pass before every LLM call.
+<p>The hybrid approach runs a fast deterministic linear-time Rust regex pass (<code>id-extract</code>) before every LLM call.
 You can supply your own set (or a filtered slice of the built-in collection):</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-46-1"><a id="__codelineno-46-1" name="__codelineno-46-1" href="#__codelineno-46-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pdf_anonymizer_core.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">anonymize_file</span>
 </span><span id="__span-46-2"><a id="__codelineno-46-2" name="__codelineno-46-2" href="#__codelineno-46-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pdf_anonymizer_core.conf</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_config_for_profile</span><span class="p">,</span> <span class="n">ConfigProfile</span>
@@ -4697,13 +4706,12 @@ You can supply your own set (or a filtered slice of the built-in collection):</p
 </span><span id="__span-46-25"><a id="__codelineno-46-25" name="__codelineno-46-25" href="#__codelineno-46-25"></a>    <span class="c1"># ... other config fields</span>
 </span><span id="__span-46-26"><a id="__codelineno-46-26" name="__codelineno-46-26" href="#__codelineno-46-26"></a><span class="p">)</span>
 </span></code></pre></div>
-<p>All regex patterns are RE2-safe (linear time, no ReDoS). Entity type keys (upper-cased) become the
+<p>All regex patterns run on the linear-time Rust <code>regex</code> engine (no backtracking / no ReDoS; lookarounds and backreferences are disallowed). Entity type keys (upper-cased) become the
 placeholder prefixes (IBAN_3, SSN_US_2, CRYPTO_ETH_1 ...). The LLM stage still runs afterwards and
-adds semantic detections the regex stage could not catch. See <code>conf.py</code> (the giant docstring on
-<code>DEFAULT_REGEX_PATTERNS</code>) and <code>regex_ner.py</code> for the full catalogue and country partitioning rules.</p>
-<p>The default collection already covers the mandatory countries (USA, Canada, UK, Spain, Italy,
-France, India, China) plus 25+ more via dedicated national/tax/driver/VAT/business patterns plus
-universals that apply everywhere (credit cards, IBANs used across Europe, crypto, VIN, MAC, etc.).</p>
+adds semantic detections the regex stage could not catch. See <code>conf.py</code> (<code>DEFAULT_REGEX_PATTERNS</code>)
+and the <a href="../../id-extract/">Identifier Atlas</a> for the full catalogue and country partitioning rules.</p>
+<p>The default collection covers 38 countries (dedicated national, tax, driver, VAT, and business patterns) plus
+18 universal patterns (credit cards, IBANs, crypto, VIN, MAC, etc.) and 31 opt-in patterns.</p>
 <hr />
 <h2 id="debugging-logs-observability">Debugging, Logs &amp; Observability<a class="headerlink" href="#debugging-logs-observability" title="Permanent link">&para;</a></h2>
 <p>The CLI always configures logging to both the console (INFO level) and a file:</p>

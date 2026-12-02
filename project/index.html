@@ -3105,10 +3105,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#packages" class="md-nav__link">
+  <a href="#packages-standalone-binaries" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Packages
+        Packages &amp; Standalone Binaries
       
     </span>
   </a>
@@ -3186,30 +3186,40 @@
 
 
 <h1 id="project-documentation">Project Documentation<a class="headerlink" href="#project-documentation" title="Permanent link">&para;</a></h1>
-<p>Technical reference, guides, and design notes for <code>pdf-anonymizer</code>. The repository is structured as a Python monorepo separating structured extraction, core anonymization logic, the CLI wrapper, and an optional HTTP service.</p>
+<p>Technical reference, guides, and design notes for <code>pdf-anonymizer</code>. The repository is structured as a Python + Rust monorepo separating structured extraction, compiled Rust performance/cryptography crates, core anonymization logic, the CLI wrapper, an optional HTTP service, and two standalone zero-Python binaries.</p>
 <hr />
 <h2 id="monorepo-layout">Monorepo Layout<a class="headerlink" href="#monorepo-layout" title="Permanent link">&para;</a></h2>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>anonymizer/
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>├── .github/workflows/          # CI, lint, release, and docs workflows
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>├── data/                       # Local data directory for sample inputs and outputs
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>├── docs/                       # MkDocs documentation sources
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>├── packages/
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>│   ├── id-extract/             # RE2 + checksum detector (span placements only)
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>│   ├── pdf-anonymizer-core/    # Core SDK (loaders, recognizers, operators, crypto, eval)
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>│   ├── pdf-anonymizer-cli/     # Typer CLI wrapper (pdf-anonymizer)
-</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>│   └── pdf-anonymizer-api/     # Optional FastAPI service (depends on core only)
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>├── tests/                      # Pytest suite, fuzz tests, and gold-corpus eval harness
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>├── Makefile                    # Developer task targets
-</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>├── pyproject.toml              # Workspace and dependency configuration
-</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>└── mkdocs.yml                  # Documentation site configuration
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>├── .github/workflows/          # CI, lint, release (multi-OS abi3 wheels + binaries), and docs workflows
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>├── crates/                     # Rust workspace (Rust 1.87+)
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>│   ├── id-extract-core/        # Linear-time regex::RegexSet detector + 26 check-digit validators
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>│   ├── id-extract-py/          # PyO3 abi3-py310 bindings for id-extract
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>│   ├── anonymizer-core-rs/     # aho-corasick spans, streaming text/CSV, table_privacy, linkage risk
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>│   ├── anonymizer-core-py/     # PyO3 abi3-py310 bindings for pdf_anonymizer_core._native
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>│   ├── anonymizer-vault/       # Locked-memory (mlock + zeroize) v1/v2 mapping crypto + 0600 I/O
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>│   ├── id-extract-cli/         # Standalone zero-Python CLI (scan, scrub, deanonymize, vault)
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>│   └── anonymizer-server/      # Standalone zero-Python axum HTTP sidecar + distroless Dockerfile
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>├── data/                       # Local data directory for sample inputs and outputs
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>├── docs/                       # MkDocs documentation sources
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>├── packages/
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>│   ├── id-extract/             # Python package wrapping id-extract-py (zero runtime deps)
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>│   ├── pdf-anonymizer-core/    # Core SDK (loaders, recognizers, operators, crypto, eval + _native)
+</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>│   ├── pdf-anonymizer-cli/     # Typer CLI wrapper (pdf-anonymizer)
+</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>│   └── pdf-anonymizer-api/     # Optional FastAPI service (depends on core only)
+</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>├── tests/                      # Pytest suite, fuzz tests, and gold-corpus eval harness
+</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>├── Cargo.toml                  # Cargo workspace root
+</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>├── Makefile                    # Developer task targets (Python + Rust)
+</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>├── pyproject.toml              # Python workspace and dependency configuration
+</span><span id="__span-0-22"><a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>└── mkdocs.yml                  # Documentation site configuration
 </span></code></pre></div>
 <hr />
-<h2 id="packages">Packages<a class="headerlink" href="#packages" title="Permanent link">&para;</a></h2>
+<h2 id="packages-standalone-binaries">Packages &amp; Standalone Binaries<a class="headerlink" href="#packages-standalone-binaries" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong><code>id-extract</code></strong> — Deterministic RE2 and checksum detector returning character offsets without modifying text. Ships every bundled country; filter at call time via <code>countries=</code> or <code>--countries</code>. See <a href="../id-extract/">id-extract</a>.</li>
-<li><strong><code>pdf-anonymizer-core</code></strong> — Document loaders (PDF via <code>pymupdf4llm</code> or Tesseract OCR, Markdown, plain text, <code>.docx</code>, <code>.csv</code>, <code>.xlsx</code>), hybrid detection (RE2, optional local GLiNER NER, multi-provider LLM router), prompt templates (<code>simple</code>, <code>detailed</code>, <code>hipaa</code>), span-based replacement, per-type operators, optional CSV/Excel <span class="arithmatex">\(k\)</span>-anonymity (<code>table_privacy</code>), mapping encryption, residual verification, and linkage-risk reporting.</li>
+<li><strong><code>id-extract</code></strong> — Deterministic linear-time Rust regex and checksum detector returning character offsets without modifying text (zero runtime dependencies, <code>cp310-abi3</code> wheels, plus <code>extract_many</code> batching). Ships every bundled country; filter at call time via <code>countries=</code> or <code>--countries</code>. See <a href="../id-extract/">id-extract</a>.</li>
+<li><strong><code>pdf-anonymizer-core</code></strong> — Document loaders (PDF via <code>pymupdf4llm</code> or Tesseract OCR, Markdown, plain text, <code>.docx</code>, <code>.csv</code>, <code>.xlsx</code>), hybrid detection (Rust <code>id-extract</code>, optional local GLiNER NER, multi-provider LLM router), prompt templates (<code>simple</code>, <code>detailed</code>, <code>hipaa</code>), Rust-accelerated span replacement (<code>aho-corasick</code>) and streaming text/CSV helpers, per-type operators, optional CSV/Excel <span class="arithmatex">\(k\)</span>-anonymity (<code>table_privacy</code>), locked-memory mapping encryption (<code>anonymizer-vault</code>), residual verification, and linkage-risk reporting. Includes a transparent pure-Python fallback (<code>ANONYMIZER_PURE_PYTHON=1</code>).</li>
 <li><strong><code>pdf-anonymizer-cli</code></strong> — <code>Typer</code> CLI (<code>run</code>, <code>deanonymize</code>, <code>verify</code>, <code>report</code>, <code>apply</code>, <code>purge</code>) handling <code>.env</code> loading and standard output directories.</li>
 <li><strong><code>pdf-anonymizer-api</code></strong> — Optional local FastAPI service depending only on <code>pdf-anonymizer-core</code>.</li>
+<li><strong>Standalone Rust binaries (<code>id-extract</code>, <code>anonymizer-server</code>)</strong> — Zero-Python native binaries for regex-only CLI scanning/scrubbing/vault management and high-throughput <code>axum</code> HTTP sidecar deployments. Published on <a href="https://github.com/leo-gan/anonymizer/releases">GitHub Releases</a>.</li>
 </ul>
 <hr />
 <h2 id="guide-index">Guide Index<a class="headerlink" href="#guide-index" title="Permanent link">&para;</a></h2>

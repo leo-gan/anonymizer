@@ -3815,24 +3815,28 @@ positional signatures. Extra arguments are keyword-only.</p>
 </thead>
 <tbody>
 <tr>
+<td><code>crates/anonymizer-vault</code> (via <code>pdf_anonymizer_core._native</code>)</td>
+<td>Default compiled Rust crypto backend: page-aligned <code>LockedBuf</code> (<code>mmap</code> + <code>mlock</code> + <code>MADV_DONTDUMP</code> + <code>zeroize</code> on drop), pre-KDF validation with <code>subtle</code> constant-time checks, Argon2id / scrypt + AES-256-GCM + canonical AAD, atomic <code>0600</code> I/O, deterministic <code>ENC1_</code> tokens, and direct env-var file encrypt/decrypt. Shared by the standalone <code>id-extract vault</code> CLI.</td>
+</tr>
+<tr>
 <td><code>mapping_crypto.py</code></td>
-<td>Envelope format, Argon2id, AES-256-GCM, AAD, metadata validation, public encrypt/decrypt API</td>
+<td>Public Python encrypt/decrypt API (<code>encrypt_mapping</code>, <code>decrypt_mapping</code>, <code>encrypt_mapping_to_file</code>, <code>decrypt_mapping_from_file</code>, <code>load_mapping_payload</code>), delegating to <code>anonymizer-vault</code> when <code>_native</code> is loaded and falling back transparently to pure Python (<code>ANONYMIZER_PURE_PYTHON=1</code>).</td>
 </tr>
 <tr>
 <td><code>secure_memory.py</code></td>
-<td><code>SecureBytes</code>, <code>wipe_mutable</code>, <code>constant_time_equals</code>, <code>mlock</code>, <code>MADV_DONTDUMP</code></td>
+<td>Pure-Python fallback for <code>SecureBytes</code>, <code>wipe_mutable</code>, <code>constant_time_equals</code>, <code>mlock</code>, and <code>MADV_DONTDUMP</code>.</td>
 </tr>
 <tr>
 <td><code>secure_io.py</code></td>
-<td>Atomic same-directory replace, <code>0600</code> files, <code>0700</code> mapping directory</td>
+<td>Atomic same-directory replace, <code>0600</code> files, <code>0700</code> mapping directory.</td>
 </tr>
 <tr>
 <td><code>utils.save_results</code> / <code>deanonymize_file</code></td>
-<td>Hash the source file into AAD, honour ephemeral mode, wipe in-process maps after restore</td>
+<td>Hash the source file into AAD, honour ephemeral mode, wipe in-process maps after restore.</td>
 </tr>
 <tr>
-<td>CLI</td>
-<td><code>--ephemeral-mapping</code>, <code>--source-sha256</code> (deanonymize), existing <code>--mapping-passphrase</code></td>
+<td>CLI (<code>pdf-anonymizer</code> &amp; <code>id-extract vault</code>)</td>
+<td><code>--ephemeral-mapping</code>, <code>--source-sha256</code> (deanonymize), <code>--mapping-passphrase</code>, plus standalone zero-Python <code>id-extract vault encrypt\|decrypt\|inspect</code>.</td>
 </tr>
 </tbody>
 </table>
@@ -3943,25 +3947,14 @@ written the same way can also linger after a crash, still world-readable.</p>
 <p>This applies to <strong>plaintext and encrypted</strong> mapping files, and to the temp
 file used to create them.</p>
 <h3 id="zeroization-mlock-madv_dontdump">Zeroization, <code>mlock</code>, <code>MADV_DONTDUMP</code><a class="headerlink" href="#zeroization-mlock-madv_dontdump" title="Permanent link">&para;</a></h3>
-<p>Python <code>str</code> / <code>bytes</code> are immutable. The runtime can intern them, copy
-them, and leave them in heap until GC. We cannot promise a wipe of the
-caller's passphrase string.</p>
-<p>What we <em>can</em> own:</p>
+<p>Python <code>str</code> / <code>bytes</code> are immutable. The runtime can intern them, copy them, and leave them in heap until GC. We cannot promise a wipe of a passphrase string passed in as a Python <code>str</code>.</p>
+<p>By default (when the compiled Rust <code>_native</code> module is loaded), cryptographic operations run inside <code>crates/anonymizer-vault</code> using <code>LockedBuf</code> — a page-aligned anonymous <code>mmap</code> with best-effort <code>mlock</code> (keep the page out of swap) and Linux <code>madvise(..., MADV_DONTDUMP)</code> (keep it out of core dumps), guaranteed <code>zeroize</code> + <code>munlock</code> + <code>munmap</code> on <code>Drop</code>:</p>
 <ul>
-<li>passphrase UTF-8 bytes (<code>SecureBytes</code>)</li>
-<li>the 32-byte derived key (<code>SecureBytes</code>, filled with Argon2id
-  <code>derive_into</code> so the KDF writes straight into our page)</li>
-<li>the JSON plaintext of the mapping (<code>bytearray</code>, wiped in a <code>finally</code>)</li>
-<li>the encoded buffer used by <code>write_private_json</code></li>
+<li>When using <code>encrypt_mapping_to_file</code> / <code>decrypt_mapping_from_file</code> with <code>passphrase=None</code> (or the standalone Rust <code>id-extract vault</code> / <code>id-extract scrub --passphrase-env</code> CLI), Rust reads <code>ANONYMIZER_MAPPING_KEY</code> directly into <code>LockedBuf</code>, derives the 32-byte Argon2id key straight into <code>LockedBuf</code>, encrypts/decrypts, and performs the atomic <code>0600</code> file write without ever creating immutable Python <code>str</code>/<code>bytes</code> copies of the passphrase, derived key, or JSON plaintext inside the crypto path.</li>
+<li>When <code>_native</code> is unavailable or <code>ANONYMIZER_PURE_PYTHON=1</code> is set, <code>secure_memory.py</code> provides the same best-effort <code>mmap</code> + <code>mlock</code> + <code>MADV_DONTDUMP</code> + <code>ctypes.memset</code> wipe path for the buffers Python owns (<code>SecureBytes</code> passphrase/key buffers, <code>bytearray</code> mapping plaintext, and encoded write buffers).</li>
 </ul>
-<p><code>SecureBytes</code> is a page-aligned anonymous <code>mmap</code>. On Linux we call
-<code>mlock</code> (keep the page out of swap) and <code>madvise(..., MADV_DONTDUMP)</code>
-(keep it out of core dumps). Both are best-effort: they fail on
-<code>RLIMIT_MEMLOCK</code>, missing symbols, or non-Linux, and we still encrypt.</p>
-<p>Wipe uses <code>ctypes.memset</code> so the store is harder to treat as dead.</p>
-<p>After <code>deanonymize_file</code> finishes, the recovered <code>dict</code>s are <code>.clear()</code>'d.
-That drops the references; it does not overwrite interned <code>str</code> objects.
-That limit is documented rather than papered over.</p>
+<p>Both <code>mlock</code> and <code>MADV_DONTDUMP</code> are best-effort: they fail non-fatally on tight <code>RLIMIT_MEMLOCK</code>, missing symbols, or non-Linux systems, and encryption still proceeds.</p>
+<p>After <code>deanonymize_file</code> finishes, the recovered Python <code>dict</code>s are <code>.clear()</code>'d. That drops references; it does not overwrite interned CPython <code>str</code> objects. That limit is documented rather than papered over (and eliminated for vault-only workflows when using the standalone Rust <code>id-extract</code> binary).</p>
 <h3 id="ephemeral-mode">Ephemeral mode<a class="headerlink" href="#ephemeral-mode" title="Permanent link">&para;</a></h3>
 <p><code>--ephemeral-mapping</code> (and <code>save_results(..., ephemeral_mapping=True)</code>)
 never creates <code>data/mappings/</code>. The anonymized document is still written.
@@ -4240,15 +4233,29 @@ with or without a passphrase.</p>
 </span><span id="__span-2-11"><a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="w">  </span>--mapping-passphrase<span class="w"> </span><span class="s1">&#39;a long secret&#39;</span><span class="w"> </span><span class="se">\</span>
 </span><span id="__span-2-12"><a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="w">  </span>--source-sha256<span class="w"> </span><span class="s1">&#39;&lt;sha256 of report.pdf&gt;&#39;</span>
 </span></code></pre></div>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pdf_anonymizer_core.mapping_crypto</span><span class="w"> </span><span class="kn">import</span> <span class="n">encrypt_mapping</span><span class="p">,</span> <span class="n">decrypt_mapping</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pdf_anonymizer_core.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">save_results</span>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="n">envelope</span> <span class="o">=</span> <span class="n">encrypt_mapping</span><span class="p">(</span>
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="p">{</span><span class="s2">&quot;PERSON_1&quot;</span><span class="p">:</span> <span class="s2">&quot;Ada Lovelace&quot;</span><span class="p">},</span>
-</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="s2">&quot;a long secret&quot;</span><span class="p">,</span>
-</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>    <span class="n">source_sha256</span><span class="o">=</span><span class="s2">&quot;ab&quot;</span> <span class="o">*</span> <span class="mi">32</span><span class="p">,</span>
-</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="p">)</span>
-</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="n">save_results</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">mapping</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="n">ephemeral_mapping</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pdf_anonymizer_core.mapping_crypto</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    <span class="n">decrypt_mapping</span><span class="p">,</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    <span class="n">decrypt_mapping_from_file</span><span class="p">,</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">encrypt_mapping</span><span class="p">,</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="n">encrypt_mapping_to_file</span><span class="p">,</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="p">)</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pdf_anonymizer_core.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">save_results</span>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="n">envelope</span> <span class="o">=</span> <span class="n">encrypt_mapping</span><span class="p">(</span>
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>    <span class="p">{</span><span class="s2">&quot;PERSON_1&quot;</span><span class="p">:</span> <span class="s2">&quot;Ada Lovelace&quot;</span><span class="p">},</span>
+</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>    <span class="s2">&quot;a long secret&quot;</span><span class="p">,</span>
+</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>    <span class="n">source_sha256</span><span class="o">=</span><span class="s2">&quot;ab&quot;</span> <span class="o">*</span> <span class="mi">32</span><span class="p">,</span>
+</span><span id="__span-3-13"><a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="p">)</span>
+</span><span id="__span-3-14"><a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="n">save_results</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">mapping</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="n">ephemeral_mapping</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="__span-3-15"><a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>
+</span><span id="__span-3-16"><a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="c1"># Direct native-vault file I/O (reads ANONYMIZER_MAPPING_KEY directly into locked memory when passphrase is omitted)</span>
+</span><span id="__span-3-17"><a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="n">encrypt_mapping_to_file</span><span class="p">(</span><span class="s2">&quot;data/mappings/report.mapping.json.enc&quot;</span><span class="p">,</span> <span class="p">{</span><span class="s2">&quot;PERSON_1&quot;</span><span class="p">:</span> <span class="s2">&quot;Ada Lovelace&quot;</span><span class="p">})</span>
+</span><span id="__span-3-18"><a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a><span class="n">restored_map</span> <span class="o">=</span> <span class="n">decrypt_mapping_from_file</span><span class="p">(</span><span class="s2">&quot;data/mappings/report.mapping.json.enc&quot;</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Wire-compatible standalone Rust CLI (<code>crates/id-extract-cli</code>, no Python required):</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>id-extract<span class="w"> </span>vault<span class="w"> </span>inspect<span class="w"> </span>data/mappings/report.mapping.json.enc
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nv">ANONYMIZER_MAPPING_KEY</span><span class="o">=</span><span class="s1">&#39;a long secret&#39;</span><span class="w"> </span>id-extract<span class="w"> </span>vault<span class="w"> </span>decrypt<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span>data/mappings/report.mapping.json.enc<span class="w"> </span>--passphrase-env<span class="w"> </span>ANONYMIZER_MAPPING_KEY
 </span></code></pre></div>
 <p><code>encrypt_mapping(mapping, passphrase)</code> with no keywords still works. The
 AAD then binds an empty source hash so the field cannot be filled in later

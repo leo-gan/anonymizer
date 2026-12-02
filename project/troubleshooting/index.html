@@ -2777,6 +2777,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#debugging-or-disabling-the-rust-native-accelerator" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Debugging or Disabling the Rust Native Accelerator
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#excel-extra-missing" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3627,6 +3638,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#debugging-or-disabling-the-rust-native-accelerator" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Debugging or Disabling the Rust Native Accelerator
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#excel-extra-missing" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3907,9 +3929,14 @@
 <li>Use <code>-p best-cost</code> (larger chunks).</li>
 <li>Manually increase <code>--characters-to-anonymize</code> (e.g. 120000 or higher) when using a model with a large context window.</li>
 <li>The tool uses Markdown-aware splitting for PDFs and <code>.md</code> files to preserve structure.</li>
-<li>CSV and Excel are in memory. They are refused above 50 MiB or 500,000 non-empty cells.</li>
+<li>In-memory CSV and Excel loading (<code>load_table</code>) is refused above 50 MiB or 500,000 non-empty cells. For larger CSVs with a known mapping, use <code>pdf_anonymizer_core.tables.stream_anonymize_csv_file</code> in Python (constant memory via Rust).</li>
 <li>Word <code>.docx</code> is in memory. It is refused above 50 MiB or 100,000 non-empty paragraphs.</li>
-<li>Text and PDF are also read into memory before chunking. There is no tested 1 GB path. See <a href="../recipes/#processing-very-large-documents">Processing Very Large Documents</a>.</li>
+<li>Default <code>anonymize_file</code> reads text and PDF into memory before chunking (100 MB synthetic text runs in ~0.6 s / ~553 MiB RSS in regex-only mode). For multi-hundred-megabyte plain text or logs, use <code>spans.replace_entities_file</code> or the standalone zero-Python <code>id-extract</code> binary (<code>--line-by-line</code>). See <a href="../recipes/#processing-very-large-documents">Processing Very Large Documents</a>.</li>
+</ul>
+<h2 id="debugging-or-disabling-the-rust-native-accelerator">Debugging or Disabling the Rust Native Accelerator<a class="headerlink" href="#debugging-or-disabling-the-rust-native-accelerator" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Symptom</strong>: You want to verify whether an issue comes from the compiled Rust <code>_native</code> extension (<code>pdf_anonymizer_core._native</code>) or compare against pure Python.</li>
+<li><strong>Fix</strong>: Set <code>ANONYMIZER_PURE_PYTHON=1</code> in the environment. <code>pdf-anonymizer-core</code> automatically falls back to its pure-Python span, table-privacy, and mapping-crypto implementations with identical behavior. Note that <code>id-extract</code> always uses its compiled Rust engine (prebuilt <code>cp310-abi3</code> wheels).</li>
 </ul>
 <h2 id="excel-extra-missing">Excel extra missing<a class="headerlink" href="#excel-extra-missing" title="Permanent link">&para;</a></h2>
 <ul>

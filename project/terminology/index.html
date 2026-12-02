@@ -3685,8 +3685,8 @@
 </thead>
 <tbody>
 <tr>
-<td><strong>Regex stage</strong> / <strong>RE2</strong></td>
-<td>The first pass: regular expressions with the RE2 engine (linear time, no catastrophic backtracking).</td>
+<td><strong>Regex stage</strong></td>
+<td>The first pass: linear-time regular expressions (<code>regex::RegexSet</code> in Rust <code>id-extract</code>, formerly RE2; guaranteed linear time, no catastrophic backtracking).</td>
 </tr>
 <tr>
 <td><strong>Regex-only</strong></td>

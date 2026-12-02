@@ -3773,17 +3773,22 @@
 </span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>                  +--------------------------------+
 </span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>                  |     pdf-anonymizer-core        |
 </span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>                  |  (SDK, merge, mapping, files)  |
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>                  +---------------+----------------+
-</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>                                  |
-</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>         +------------------------+------------------------+
-</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>         |                        |                        |
-</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>         v                        v                        v
-</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>+----------------+       +----------------+       +----------------+
-</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>|   id-extract   |       |   LLM Router   |       | Mapping Engine |
-</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>| RE2 + checksum |       | &amp; API Adapters |       | &amp; Reverser     |
-</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>+----------------+       +----------------+       +----------------+
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>                  |  + Rust _native (fallback Py)  |
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>                  +---------------+----------------+
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>                                  |
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>         +------------------------+------------------------+
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>         |                        |                        |
+</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>         v                        v                        v
+</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>+------------------+     +----------------+       +--------------------+
+</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>|    id-extract    |     |   LLM Router   |       |  anonymizer-vault  |
+</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>| Rust regex+chk   |     | &amp; API Adapters |       |  &amp; Mapping Engine  |
+</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>+------------------+     +----------------+       +--------------------+
+</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>
+</span><span id="__span-0-22"><a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>Standalone zero-Python binaries (same Rust crates, no Python runtime):
+</span><span id="__span-0-23"><a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>  id-extract (crates/id-extract-cli)          — scan, scrub, deanonymize, vault
+</span><span id="__span-0-24"><a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>  anonymizer-server (crates/anonymizer-server) — axum regex-only HTTP sidecar
 </span></code></pre></div>
-<p><code>id-extract</code> finds structured identifiers and returns character offsets. It does not replace text. Core merges those hits with later recognizers, then maps and replaces. The extractor default is every bundled country (<code>countries="all"</code>).</p>
+<p><code>id-extract</code> finds structured identifiers via a linear-time Rust <code>regex::RegexSet</code> engine (<code>crates/id-extract-core</code>) and returns character offsets without modifying text. Core merges those hits with later recognizers, then maps and replaces via compiled Rust <code>_native</code> kernels (<code>crates/anonymizer-core-rs</code> and <code>crates/anonymizer-vault</code>) with a transparent pure-Python fallback (<code>ANONYMIZER_PURE_PYTHON=1</code>). LLM adapters, PyMuPDF PDF extraction/OCR/redaction, <code>python-docx</code>, <code>openpyxl</code>, and GLiNER remain in Python. The extractor default is every bundled country (<code>countries="all"</code>).</p>
 <hr />
 <h2 id="the-processing-pipeline">The Processing Pipeline<a class="headerlink" href="#the-processing-pipeline" title="Permanent link">&para;</a></h2>
 <p>When you run <code>pdf-anonymizer run</code>, the system executes the following sequential steps:</p>
@@ -3791,7 +3796,7 @@
     File[Input File: PDF, MD, TXT, CSV, XLSX] --&gt; Ext[Text Extractor]
     Ext --&gt;|Markdown Converter| RawMD[Raw Markdown String]
     RawMD --&gt; Chunk[Text Chunking]
-    Chunk --&gt; Regex[id-extract RE2 + checksums]
+    Chunk --&gt; Regex[id-extract Rust regex + checksums]
     Chunk --&gt; LLM[LLM Entity Identification]
     Regex --&gt; Merge[Merge detections]
     LLM --&gt; Merge
@@ -3825,12 +3830,13 @@
 </ul>
 <h3 id="semantic-chunking">Semantic Chunking<a class="headerlink" href="#semantic-chunking" title="Permanent link">&para;</a></h3>
 <ul>
-<li>Depending on the <code>--characters-to-anonymize</code> parameter (default <code>100,000</code> characters), the text is sliced into chunks:<ul>
+<li>Depending on the <code>--characters-to-anonymize</code> parameter (default <code>100,000</code> characters), the text is sliced into chunks via <code>split_text_safe</code>:<ul>
 <li><strong>Markdown/PDF</strong>: Uses <code>langchain_text_splitters.MarkdownTextSplitter</code> to avoid cutting headers or code blocks midway.</li>
 <li><strong>Text/Fallback</strong>: Uses <code>langchain_text_splitters.RecursiveCharacterTextSplitter</code>.</li>
+<li><strong>Separator-free runs</strong>: Oversized runs without whitespace or newlines are sliced directly in <span class="arithmatex">\(O(N)\)</span> instead of falling back to LangChain's character-by-character <code>""</code> split, avoiding multi-gigabyte temporary string allocations.</li>
 </ul>
 </li>
-<li>This keeps individual requests within LLM token constraints and limits memory footprints.</li>
+<li>This keeps individual requests within LLM token constraints and bounds memory footprints.</li>
 </ul>
 <h3 id="linkage-risk-report">Linkage-risk report<a class="headerlink" href="#linkage-risk-report" title="Permanent link">&para;</a></h3>
 <ul>
@@ -3845,8 +3851,8 @@
 </ul>
 <h3 id="regex-first-pass-with-checksums">Regex first pass (with checksums)<a class="headerlink" href="#regex-first-pass-with-checksums" title="Permanent link">&para;</a></h3>
 <ul>
-<li>Each chunk is scanned with the RE2 pattern library (emails, cards, IBANs, national IDs, and so on).</li>
-<li>A hit that has a cheap extra digit check (card Luhn, IBAN mod-97, VIN check digit, a few national IDs) is relabeled <code>TYPE_LIKE</code> if that check fails (for example <code>IBAN_LIKE</code>). The text is still replaced. A verified hit keeps the real type and wins if both labels appear for the same span. Listing <code>IBAN</code> in <code>--anonymized-entities</code> also includes <code>IBAN_LIKE</code>.</li>
+<li>Each chunk is scanned with the linear-time Rust <code>id-extract</code> pattern library (<code>regex::RegexSet</code>, 146 patterns across 38 countries plus universal and opt-in catalogs).</li>
+<li>A hit that has a registered check digit (26 validators: card Luhn, IBAN mod-97, Verhoeff, VIN, national checks) is relabeled <code>TYPE_LIKE</code> if that check fails (for example <code>IBAN_LIKE</code>), or dropped for strict bare-digit types. A verified hit keeps the real type and wins if both labels appear for the same span. Listing <code>IBAN</code> in <code>--anonymized-entities</code> also includes <code>IBAN_LIKE</code>.</li>
 </ul>
 <h3 id="llm-entity-identification">LLM Entity Identification<a class="headerlink" href="#llm-entity-identification" title="Permanent link">&para;</a></h3>
 <ul>
@@ -3865,9 +3871,9 @@
 </ul>
 <h3 id="span-based-replacement">Span-based replacement<a class="headerlink" href="#span-based-replacement" title="Permanent link">&para;</a></h3>
 <ul>
-<li>Mentions are located in the full document with word-boundary rules.</li>
-<li>Overlapping hits are resolved longest-first (<code>John Doe</code> wins over the inner <code>John</code>).</li>
-<li>Slices are written from the end of the string so earlier offsets stay valid.</li>
+<li>Mentions are located in the full document with word-boundary rules via single-pass <code>aho-corasick</code> in <code>crates/anonymizer-core-rs</code> (or <code>str.find</code> boundary checks in the pure-Python fallback).</li>
+<li>Overlapping hits are resolved longest-first (<code>John Doe</code> wins over the inner <code>John</code>) in <span class="arithmatex">\(O(S \log S)\)</span> time (<code>BTreeMap</code> in Rust; <code>bisect_right</code> in Python).</li>
+<li>Replacements are emitted in a single forward pass. For multi-hundred-megabyte plain text files, <code>spans.replace_entities_file</code> streams chunk-by-chunk with an overlap lookahead window in bounded memory.</li>
 </ul>
 <h3 id="per-type-operators">Per-type operators<a class="headerlink" href="#per-type-operators" title="Permanent link">&para;</a></h3>
 <ul>
@@ -3912,17 +3918,17 @@
 <h3 id="table-path-csv-excel">Table path (CSV / Excel)<a class="headerlink" href="#table-path-csv-excel" title="Permanent link">&para;</a></h3>
 <ul>
 <li><code>.csv</code> and <code>.xlsx</code> never enter <code>load_and_extract_text_from_file</code>. <code>tables.load_table</code> walks cells; apply writes cells. The file is not flattened into one replacement buffer.</li>
-<li><strong>Regex</strong> runs per-cell on <code>text</code> and formula-cached strings only. Number and date cells skip regex so employee IDs and quantities are not shredded.</li>
+<li><strong>Regex</strong> runs in batched native calls (<code>id_extract.extract_many</code>) on <code>text</code> and formula-cached strings only. Number and date cells skip regex so employee IDs and quantities are not shredded.</li>
 <li><strong>LLM</strong> sees row-addressed batches (<code>[Sheet!A2] Name: …</code>), including serialized number/date cells. A hit is kept only if <code>locate_spans</code> finds it in some cell.</li>
-<li><strong>Apply</strong> is <code>replace_entities</code> on each cell's <code>search_text</code> with the same <code>entity["text"]</code> list the text engine uses.</li>
+<li><strong>Apply</strong> is <code>replace_entities</code> on each cell's <code>search_text</code> with the same <code>entity["text"]</code> list the text engine uses. For CSV files above the 50 MiB / 500,000-cell in-memory cap, <code>tables.stream_anonymize_csv_file</code> streams row-by-row via the Rust <code>csv</code> crate in constant memory.</li>
 <li><strong>Review flatten</strong> (<code>v1 | v2 | …</code>, blank line after every row) is what <code>anonymize_file</code> returns for tables. <code>verify</code> and <code>report</code> score that flatten, not raw CSV bytes.</li>
 <li>Excel writes cached values only (no formulas). Charts, comments, headers/footers, validation lists, defined names, and hyperlinks are left as-is.</li>
-<li>Default table mode is cell-level pseudonymization. Passing <code>--k</code> enables optional table-only <span class="arithmatex">\(k\)</span>-anonymity generalization/suppression (<code>table_privacy.py</code>) with prosecutor risk, <span class="arithmatex">\(\ell\)</span>-diversity, and <span class="arithmatex">\(t\)</span>-closeness reporting (<code>*.table_privacy.json</code>). That mode applies only to CSV/Excel, not prose documents.</li>
+<li>Default table mode is cell-level pseudonymization. Passing <code>--k</code> enables optional table-only <span class="arithmatex">\(k\)</span>-anonymity generalization/suppression (<code>table_privacy.py</code>, accelerated by pre-interned integer-ID equivalence-class search in <code>crates/anonymizer-core-rs</code>) with prosecutor risk, <span class="arithmatex">\(\ell\)</span>-diversity, and <span class="arithmatex">\(t\)</span>-closeness reporting (<code>*.table_privacy.json</code>). That mode applies only to CSV/Excel, not prose documents.</li>
 </ul>
 <h3 id="word-path-docx">Word path (DOCX)<a class="headerlink" href="#word-path-docx" title="Permanent link">&para;</a></h3>
 <ul>
 <li><code>.docx</code> never enters <code>load_and_extract_text_from_file</code>. <code>word.load_docx</code> walks visible paragraph text in the main document, headers, footers, footnotes, endnotes, comments, and glossary parts; apply writes those same nodes. Field codes (<code>w:instrText</code>) and external hyperlink targets are separate blocks.</li>
-<li><strong>Regex</strong> runs per block on the concatenated visible text of each paragraph (runs are joined so <code>jane</code> + <code>@</code> + <code>acme.com</code> is one email).</li>
+<li><strong>Regex</strong> runs in batched native calls (<code>id_extract.extract_many</code>) on the concatenated visible text of each paragraph (runs are joined so <code>jane</code> + <code>@</code> + <code>acme.com</code> is one email).</li>
 <li><strong>LLM</strong> sees the part-wise flatten. A hit is kept only if <code>locate_spans</code> finds it in some block.</li>
 <li><strong>Apply</strong> is <code>replace_entities</code> on each block's <code>search_text</code> with the same <code>entity["text"]</code> list the text engine uses. Replacement text is written into the first <code>w:t</code> of the paragraph; later runs are cleared. Intra-run formatting after the first run is not preserved.</li>
 <li><strong>Review flatten</strong> (<code># Part: /word/document.xml</code> then paragraphs) is what <code>anonymize_file</code> returns for Word. <code>verify</code> and <code>report</code> score that flatten, not the ZIP bytes.</li>

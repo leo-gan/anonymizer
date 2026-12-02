@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Standalone RE2 and check-digit structured identifier detector across 38 countries with official issuing-agency and statutory citations.">
+        <meta name="description" content="Standalone linear-time Rust regex and check-digit structured identifier detector across 38 countries with official issuing-agency and statutory citations.">
       
       
         <meta name="author" content="Leonid">
@@ -3176,10 +3176,10 @@
 </span></code></pre></div>
 <p>CLI users of the anonymizer pass the same filter as <code>--countries AU,GB</code>.</p>
 <h2 id="what-this-package-is">What this package is<a class="headerlink" href="#what-this-package-is" title="Permanent link">&para;</a></h2>
-<p>The detector is a RE2 regular-expression pass plus a few cheap checksums (Luhn for cards, ISO 13616 mod-97 for IBAN, and a short list of national checks). A match that fails its checksum is kept and labeled <code>TYPE_LIKE</code> (for example <code>IBAN_LIKE</code>) so a mistyped number is still found.</p>
+<p>The detector runs a linear-time Rust regular-expression pass (<code>regex::RegexSet</code>, immune to catastrophic backtracking / ReDoS) plus 26 native check-digit validators (Luhn for cards, ISO 13616 mod-97 for IBAN, Verhoeff for Aadhaar, and national weighted sums). It has <strong>zero runtime dependencies</strong> and ships prebuilt <code>cp310-abi3</code> wheels for Linux, macOS, and Windows. A match that fails its checksum is kept and labeled <code>TYPE_LIKE</code> (for example <code>IBAN_LIKE</code>) so a mistyped number is still found, except for strict bare-digit patterns that are dropped.</p>
 <p>It is not a legal determination. A hit means the text looked like that identifier. It does not mean the number was issued, is still valid, or that a cited statute applies to the document.</p>
 <h2 id="independent-of-the-anonymizer">Independent of the anonymizer<a class="headerlink" href="#independent-of-the-anonymizer" title="Permanent link">&para;</a></h2>
-<p>You do not need <code>pdf-anonymizer-core</code> to use this package. The anonymizer depends on <code>id-extract</code> for its first stage. Replacement, mapping, and file I/O stay in the anonymizer.</p>
+<p>You do not need <code>pdf-anonymizer-core</code> to use this package. The anonymizer depends on <code>id-extract</code> for its first stage. Replacement, mapping, and multi-format document I/O stay in the anonymizer. For shell pipelines and log scrubbing without a Python runtime, GitHub Releases also ship a standalone Rust <code>id-extract</code> binary (<code>scan</code>, <code>scrub</code>, <code>deanonymize</code>, <code>vault</code>).</p>
 <table>
 <thead>
 <tr>
@@ -3193,15 +3193,23 @@
 <td><code>id_extract.extract</code></td>
 </tr>
 <tr>
+<td>Batch-scan many strings (CSV cells, log lines)</td>
+<td><code>id_extract.extract_many</code></td>
+</tr>
+<tr>
 <td>List bundled countries</td>
 <td><code>id_extract.available_countries()</code></td>
 </tr>
 <tr>
-<td>Get the RE2 map</td>
+<td>Get the regex pattern map</td>
 <td><code>id_extract.patterns(countries=["AU"])</code></td>
 </tr>
 <tr>
-<td>Hide the values in a file</td>
+<td>Scan / scrub / vault in shell without Python</td>
+<td>Standalone <code>id-extract</code> binary (<a href="api/#standalone-zero-python-cli-binary">Install and API</a>)</td>
+</tr>
+<tr>
+<td>Hide values in PDF, DOCX, CSV, or XLSX</td>
 <td><code>pdf-anonymizer-cli</code></td>
 </tr>
 </tbody>

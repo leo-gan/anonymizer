@@ -984,6 +984,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#extract_many" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        extract_many
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#patterns-and-available_countries" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1010,6 +1021,17 @@
     <span class="md-ellipsis">
       
         Filter used by the anonymizer
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#standalone-zero-python-cli-binary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Standalone Zero-Python CLI Binary
       
     </span>
   </a>
@@ -3229,6 +3251,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#extract_many" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        extract_many
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#patterns-and-available_countries" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3255,6 +3288,17 @@
     <span class="md-ellipsis">
       
         Filter used by the anonymizer
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#standalone-zero-python-cli-binary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Standalone Zero-Python CLI Binary
       
     </span>
   </a>
@@ -3298,8 +3342,8 @@
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="c1"># or</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>uv<span class="w"> </span>add<span class="w"> </span>id-extract
 </span></code></pre></div>
-<p>The only runtime dependency is <code>google-re2</code>. Python 3.10 or newer.</p>
-<p>There are no per-country extras. One install ships every bundled country. Select countries when you call <code>extract</code>.</p>
+<p>Zero runtime dependencies. Powered by a compiled Rust linear-time engine (<code>crates/id-extract-core</code> using <code>regex::RegexSet</code>), distributed as prebuilt PyO3 <code>cp310-abi3</code> wheels for Linux (<code>x86_64</code>, <code>aarch64</code> manylinux), macOS (<code>arm64</code>, <code>x86_64</code>), and Windows (<code>amd64</code>), covering Python 3.10 or newer.</p>
+<p>There are no per-country extras. One install ships every bundled country. Select countries when you call <code>extract</code> or <code>extract_many</code>.</p>
 <h2 id="extract"><code>extract</code><a class="headerlink" href="#extract" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">id_extract</span><span class="w"> </span><span class="kn">import</span> <span class="n">extract</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
@@ -3315,11 +3359,11 @@
 <tbody>
 <tr>
 <td><code>text</code></td>
-<td>The string to scan. Offsets are indexes in this string.</td>
+<td>The string to scan. Offsets are character indexes in this string.</td>
 </tr>
 <tr>
 <td><code>patterns</code></td>
-<td>Optional RE2 map. When given, <code>countries</code> is ignored.</td>
+<td>Optional linear-time regex map. When given, <code>countries</code> and <code>opt_in</code> are ignored.</td>
 </tr>
 <tr>
 <td><code>countries</code></td>
@@ -3367,14 +3411,20 @@
 </tbody>
 </table>
 <p>Unknown country codes raise <code>ValueError</code>.</p>
-<h2 id="patterns-and-available_countries"><code>patterns</code> and <code>available_countries</code><a class="headerlink" href="#patterns-and-available_countries" title="Permanent link">&para;</a></h2>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">id_extract</span><span class="w"> </span><span class="kn">import</span> <span class="n">available_countries</span><span class="p">,</span> <span class="n">patterns</span>
+<h2 id="extract_many"><code>extract_many</code><a class="headerlink" href="#extract_many" title="Permanent link">&para;</a></h2>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">id_extract</span><span class="w"> </span><span class="kn">import</span> <span class="n">extract_many</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">available_countries</span><span class="p">()</span>                 <span class="c1"># [&#39;AR&#39;, &#39;AT&#39;, &#39;AU&#39;, ...]</span>
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">patterns</span><span class="p">(</span><span class="n">countries</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;AU&quot;</span><span class="p">])</span>            <span class="c1"># dict of RE2 strings</span>
-</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">patterns</span><span class="p">(</span><span class="n">countries</span><span class="o">=</span><span class="s2">&quot;all&quot;</span><span class="p">)</span>             <span class="c1"># full map, including universal keys</span>
-</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="n">patterns</span><span class="p">(</span><span class="n">countries</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;US&quot;</span><span class="p">],</span> <span class="n">opt_in</span><span class="o">=</span><span class="s2">&quot;all&quot;</span><span class="p">)</span>
-</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="n">patterns</span><span class="p">(</span><span class="n">opt_in</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;LICENSE_IL_US&quot;</span><span class="p">])</span>    <span class="c1"># one broad key, not in &quot;all&quot;</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">extract_many</span><span class="p">(</span><span class="n">texts</span><span class="p">,</span> <span class="n">patterns</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">countries</span><span class="o">=</span><span class="s2">&quot;all&quot;</span><span class="p">,</span> <span class="n">opt_in</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="n">Entity</span><span class="p">]]</span>
+</span></code></pre></div>
+<p>Scans an iterable of strings in a single native call while releasing the Python GIL. Returns one <code>list[Entity]</code> per input string in order. Prefer <code>extract_many</code> over looping <code>extract</code> on CSV cells, log lines, or document paragraphs to avoid per-call Python/FFI overhead.</p>
+<h2 id="patterns-and-available_countries"><code>patterns</code> and <code>available_countries</code><a class="headerlink" href="#patterns-and-available_countries" title="Permanent link">&para;</a></h2>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">id_extract</span><span class="w"> </span><span class="kn">import</span> <span class="n">available_countries</span><span class="p">,</span> <span class="n">patterns</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">available_countries</span><span class="p">()</span>                 <span class="c1"># [&#39;AR&#39;, &#39;AT&#39;, &#39;AU&#39;, ...]</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="n">patterns</span><span class="p">(</span><span class="n">countries</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;AU&quot;</span><span class="p">])</span>            <span class="c1"># dict of linear-time regex strings</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">patterns</span><span class="p">(</span><span class="n">countries</span><span class="o">=</span><span class="s2">&quot;all&quot;</span><span class="p">)</span>             <span class="c1"># full map, including universal keys</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="n">patterns</span><span class="p">(</span><span class="n">countries</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;US&quot;</span><span class="p">],</span> <span class="n">opt_in</span><span class="o">=</span><span class="s2">&quot;all&quot;</span><span class="p">)</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="n">patterns</span><span class="p">(</span><span class="n">opt_in</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;LICENSE_IL_US&quot;</span><span class="p">])</span>    <span class="c1"># one broad key, not in &quot;all&quot;</span>
 </span></code></pre></div>
 <p><code>available_opt_in()</code> lists every opt-in key. The <a href="../opt-in-us-ca-mx/">opt-in catalog</a> says which keys <code>"all"</code> includes.</p>
 <p>Universal keys (email, cards, IBAN, …) are always included when you load a country subset.</p>
@@ -3384,6 +3434,22 @@
 <p><code>RTN_US</code>, <code>CUSIP_NNA</code>, <code>PHN_BC_CA</code>, <code>CLABE_MX</code>, <code>ACN_AU</code>, <code>MEDICARE_AU</code>, <code>NHS_GB</code>, <code>UEN_SG</code>, <code>NATIONAL_ID_TH</code>, <code>NATIONAL_ID_TR</code>, and <code>STEUER_ID_DE</code> drop a failed check. The other checked types keep the hit and add <code>_LIKE</code>. See <a href="../checksums/">Check-digit algorithms</a> for the mathematical details and rationale.</p>
 <h2 id="filter-used-by-the-anonymizer">Filter used by the anonymizer<a class="headerlink" href="#filter-used-by-the-anonymizer" title="Permanent link">&para;</a></h2>
 <p><code>pdf-anonymizer-core</code> still imports <code>filter_regex_patterns</code> from this package. <code>None</code> or an empty list means the full map, which matches the historical CLI default.</p>
+<h2 id="standalone-zero-python-cli-binary">Standalone Zero-Python CLI Binary<a class="headerlink" href="#standalone-zero-python-cli-binary" title="Permanent link">&para;</a></h2>
+<p>Each <a href="https://github.com/leo-gan/anonymizer/releases">GitHub Release</a> ships a standalone native <code>id-extract</code> binary (<code>crates/id-extract-cli</code>, ~2.9–4.3 MiB, no Python required) for Linux (<code>x86_64</code>, <code>aarch64</code>), macOS (<code>aarch64</code>), and Windows (<code>x86_64</code>). You can also build it from source with <code>cargo build --release -p id-extract-cli</code>.</p>
+<p>Subcommands:</p>
+<ul>
+<li><code>id-extract scan [FILE|-]</code> — scan a file or stdin (<code>--countries</code>, <code>--opt-in</code>, <code>--format json|jsonl|table</code>, <code>--line-by-line</code> streaming for logs/NDJSON).</li>
+<li><code>id-extract scrub [FILE|-]</code> — regex-only reversible replacement, masking, or deterministic <code>ENC1_</code> encryption (<code>-o</code>, <code>-m</code>/<code>--mapping-out</code>, <code>--min-confidence</code>, <code>--operator TYPE=replace|mask|encrypt</code>, <code>--mapping-passphrase</code> / <code>--passphrase-env</code>).</li>
+<li><code>id-extract deanonymize &lt;FILE|-&gt; &lt;MAPPING&gt;</code> — restore placeholders and <code>ENC1_</code> tokens using plaintext or v1/v2 encrypted mapping envelopes (<code>--source-sha256</code>, <code>--encrypt-secret</code>, wire-compatible with <code>pdf-anonymizer</code>).</li>
+<li><code>id-extract vault encrypt|decrypt|inspect</code> — lock, unlock, or validate encrypted mapping envelopes directly in locked native memory (<code>mlock</code> + <code>MADV_DONTDUMP</code> + <code>zeroize</code>).</li>
+</ul>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># Stream-scan a log file as JSONL</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>id-extract<span class="w"> </span>scan<span class="w"> </span>app.log<span class="w"> </span>--countries<span class="w"> </span>US,GB<span class="w"> </span>--line-by-line<span class="w"> </span>--format<span class="w"> </span>jsonl
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="c1"># Scrub stdin and write an Argon2id-encrypted mapping using ANONYMIZER_MAPPING_KEY</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="nv">ANONYMIZER_MAPPING_KEY</span><span class="o">=</span><span class="s1">&#39;a long secret&#39;</span><span class="w"> </span>id-extract<span class="w"> </span>scrub<span class="w"> </span>notes.txt<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">  </span>-o<span class="w"> </span>notes.scrubbed.txt<span class="w"> </span>-m<span class="w"> </span>notes.mapping.json.enc<span class="w"> </span>--passphrase-env<span class="w"> </span>ANONYMIZER_MAPPING_KEY
+</span></code></pre></div>
 <h2 id="version">Version<a class="headerlink" href="#version" title="Permanent link">&para;</a></h2>
 <p><code>id-extract</code> versions independently of <code>pdf-anonymizer-*</code>. This documentation describes the package as published from this monorepo.</p>
 

@@ -3272,7 +3272,7 @@
 </tr>
 <tr>
 <td><strong>Sending contracts, notes, or reports to an external LLM and restoring answers</strong></td>
-<td>Reversible hybrid pseudonymization (RE2 + local NER / local LLM) + encrypted or ephemeral mapping</td>
+<td>Reversible hybrid pseudonymization (linear-time regex + local NER / local LLM) + encrypted or ephemeral mapping</td>
 <td><code>pdf-anonymizer</code>, custom Presidio + vault</td>
 <td>Indirect contextual clues may persist; output remains personal data while mapping exists.</td>
 </tr>
@@ -3304,7 +3304,7 @@
 <tr>
 <td><strong>Sending raw sensitive PDFs to a public cloud API in order to "anonymize" them</strong></td>
 <td>Transfers raw personal data across the very trust boundary you sought to protect.</td>
-<td>Run local detection first (RE2, local span NER, or local Ollama) or use an enterprise boundary with a signed DPA.</td>
+<td>Run local detection first (linear-time regex, local span NER, or local Ollama) or use an enterprise boundary with a signed DPA.</td>
 </tr>
 <tr>
 <td><strong>Black-box PDF overlays without content-stream excision</strong></td>

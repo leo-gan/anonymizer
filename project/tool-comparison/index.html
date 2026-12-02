@@ -3256,7 +3256,7 @@
 </tr>
 <tr>
 <td><strong>Structured IDs &amp; checksums</strong></td>
-<td>38 countries, 26 check-digit validators, ReDoS-safe RE2 (<code>id-extract</code>)</td>
+<td>38 countries, 26 check-digit validators, ReDoS-safe Rust regex (<code>id-extract</code>)</td>
 <td>Limited</td>
 <td>Schema-based</td>
 <td>Strong US/global recognizers; extensible</td>
@@ -3310,7 +3310,7 @@
 </tr>
 <tr>
 <td><strong>Dependency footprint</strong></td>
-<td><code>id-extract</code>: only <code>google-re2</code>. Core: modular PEP 508 extras</td>
+<td><code>id-extract</code>: zero runtime deps (prebuilt Rust <code>abi3</code> wheels) or standalone ~3–4 MiB binary. Core: modular PEP 508 extras + Rust <code>_native</code> accelerator</td>
 <td>Moderate (NLP weights)</td>
 <td>JVM</td>
 <td>Heavy (<code>spaCy</code> + models + optional transformers)</td>

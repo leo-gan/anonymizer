@@ -3285,7 +3285,7 @@
 <tbody>
 <tr>
 <td><strong>Deterministic patterns + checksums</strong></td>
-<td>First-stage RE2 library (<code>id-extract</code>) covering universal identifiers and 38 national catalogs. Failed checks (Luhn, IBAN mod-97, Verhoeff, national checks) remain masked as <code>TYPE_LIKE</code> (e.g., <code>IBAN_LIKE_1</code>) or are dropped for bare digit runs; see <a href="../../id-extract/checksums/">Check-Digit Algorithms</a>.</td>
+<td>First-stage linear-time Rust regex library (<code>id-extract</code>, zero runtime dependencies) covering 18 universal identifiers, 38 national catalogs, and 31 opt-in patterns. Failed checks (26 validators: Luhn, IBAN mod-97, Verhoeff, national checks) remain masked as <code>TYPE_LIKE</code> (e.g., <code>IBAN_LIKE_1</code>) or are dropped for bare digit runs; see <a href="../../id-extract/checksums/">Check-Digit Algorithms</a>.</td>
 </tr>
 <tr>
 <td><strong>Span NER and LLM detection</strong></td>
@@ -3342,7 +3342,7 @@
 <p>Permanent redaction (<code>&lt;REDACTED&gt;</code>) destroys referential structure, making downstream summarization, translation, or analysis unreliable. Typed placeholders preserve grammatical roles and cross-sentence coreference:</p>
 <ol>
 <li><strong>Base-form consolidation:</strong> Coreferent mentions (<em>"Dr. John Smith"</em>, <em>"Dr. Smith"</em>, <em>"Smith"</em>) are grouped under a canonical base form so all variants receive a shared root (<code>PERSON_1</code>, <code>PERSON_1.v_1</code>).</li>
-<li><strong>Span-based replacement:</strong> Mentions are located by character interval <code>[start, end)</code>. Overlapping hits resolve longest-first (<code>John Doe</code> takes precedence over inner <code>John</code>), and slices are rewritten back-to-front so earlier offsets stay valid.</li>
+<li><strong>Span-based replacement:</strong> Mentions are located by character interval <code>[start, end)</code> via single-pass <code>aho-corasick</code> in Rust (with pure-Python fallback). Overlapping hits resolve longest-first (<code>John Doe</code> takes precedence over inner <code>John</code>) in <span class="arithmatex">\(O(S \log S)\)</span> time, and replacements are emitted in a single forward pass.</li>
 <li><strong>Separated key custody:</strong> The masked document can be sent to an external service or analyst while the mapping stays local. For sensitive environments, the mapping can be encrypted with AES-256-GCM + Argon2id bound via AAD to the source file SHA-256 (<code>--mapping-passphrase</code> / <code>ANONYMIZER_MAPPING_KEY</code>), or kept strictly in memory (<code>--ephemeral-mapping</code>). See <a href="../../project/mapping-security/">Mapping Security</a>.</li>
 <li><strong>Audited restoration:</strong> Running <code>pdf-anonymizer deanonymize</code> restores base placeholders and <code>.v_N</code> variants locally and emits <code>*.deanonymization_stat.json</code> recording <code>unused_mappings</code> and <code>not_found_mappings</code>.</li>
 </ol>
@@ -3357,7 +3357,7 @@
 <p>Empirical trade-offs are published rather than assumed. On a 6,761-document benchmark combining Gretel, Presidio synthetic, TAB court cases, and domain fixtures (<a href="../../project/eval-results/">Evaluation Results</a>):</p>
 <ul>
 <li><strong>Regex-only:</strong> mention <span class="arithmatex">\(F_1 = 0.262\)</span>, overall leftover rate <span class="arithmatex">\(57.6\%\)</span>, structured leftover rate <span class="arithmatex">\(3.9\%\)</span>.</li>
-<li><strong>RE2 + local Gemma 4 12B (<code>detailed</code>):</strong> mention <span class="arithmatex">\(F_1 = 0.564\)</span>, overall leftover rate <span class="arithmatex">\(24.1\%\)</span>, structured leftover rate <span class="arithmatex">\(0.1\%\)</span>, with leftovers under <span class="arithmatex">\(7\%\)</span> in every domain except TAB legal judgments (where unmasked dates and demographic quasi-identifiers dominate).</li>
+<li><strong>Regex + local Gemma 4 12B (<code>detailed</code>):</strong> mention <span class="arithmatex">\(F_1 = 0.564\)</span>, overall leftover rate <span class="arithmatex">\(24.1\%\)</span>, structured leftover rate <span class="arithmatex">\(0.1\%\)</span>, with leftovers under <span class="arithmatex">\(7\%\)</span> in every domain except TAB legal judgments (where unmasked dates and demographic quasi-identifiers dominate).</li>
 </ul>
 <hr />
 <h2 id="5-architectural-comparison-with-adjacent-tooling">5. Architectural Comparison with Adjacent Tooling<a class="headerlink" href="#5-architectural-comparison-with-adjacent-tooling" title="Permanent link">&para;</a></h2>
@@ -3411,7 +3411,7 @@
 <td><strong>Memory &amp; scale limits</strong></td>
 <td>Bounded by table size</td>
 <td>Streaming possible per record</td>
-<td>Text chunked in memory; tables/DOCX capped at 50 MiB</td>
+<td>Text/PDF chunked in memory; <code>.xlsx</code>/<code>.docx</code> capped at 50 MiB; constant-memory Rust streaming helpers for large plain text &amp; CSV</td>
 </tr>
 </tbody>
 </table>

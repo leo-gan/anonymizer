@@ -2956,10 +2956,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#advanced-caching-and-full-control" class="md-nav__link">
+  <a href="#advanced-streaming-native-vault-io-and-caching" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Advanced: Caching and Full Control
+        Advanced: Streaming, Native Vault I/O, and Caching
       
     </span>
   </a>
@@ -3628,10 +3628,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#advanced-caching-and-full-control" class="md-nav__link">
+  <a href="#advanced-streaming-native-vault-io-and-caching" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Advanced: Caching and Full Control
+        Advanced: Streaming, Native Vault I/O, and Caching
       
     </span>
   </a>
@@ -3689,7 +3689,7 @@
 <li><code>prompt_template</code> (<code>str</code>): The prompt template string containing instructions for entity masking.</li>
 <li><code>model_name</code> (<code>str</code>): The target model name (e.g. <code>"gemini-2.5-flash"</code>, <code>"google/gemini-2.5-pro"</code>, <code>"ollama/phi4-mini"</code>).</li>
 <li><code>anonymized_entities</code> (<code>list[str]</code>, optional): Type filter (e.g. <code>["PERSON", "ORGANIZATION"]</code>). Listing <code>IBAN</code> also includes <code>IBAN_LIKE</code>.</li>
-<li><code>regex_patterns</code> (<code>dict</code>, optional): First-stage RE2 map. Defaults to <code>DEFAULT_REGEX_PATTERNS</code> from <code>id-extract</code> (<code>countries="all"</code>). Use <code>filter_regex_patterns(["US", "GB"])</code> to keep only some national IDs. Detection-only callers can import <code>from id_extract import extract</code> instead of going through core.</li>
+<li><code>regex_patterns</code> (<code>dict</code>, optional): First-stage linear-time regex map. Defaults to <code>DEFAULT_REGEX_PATTERNS</code> from <code>id-extract</code> (<code>countries="all"</code>). Use <code>filter_regex_patterns(["US", "GB"])</code> to keep only some national IDs. Detection-only callers can import <code>from id_extract import extract, extract_many</code> instead of going through core.</li>
 <li><code>operators</code> (<code>dict[str, str]</code>, optional): Type → <code>replace</code> / <code>mask</code> / <code>hash</code> / <code>generalize</code> / <code>shift</code> / <code>fake</code>. Unlisted types stay <code>replace</code>.</li>
 <li><code>fake_secret</code> (<code>str</code>, optional): Seed for <code>fake</code>. Same person + type + secret → same fake.</li>
 <li><code>seed_mapping</code> (<code>dict[str, str]</code>, optional): Original → written map from a previous file so Ada stays <code>PERSON_1</code>.</li>
@@ -3858,18 +3858,34 @@
 </span><span id="__span-8-48"><a id="__codelineno-8-48" name="__codelineno-8-48" href="#__codelineno-8-48"></a><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">--- Restored Text Output (first 500 chars) ---&quot;</span><span class="p">)</span>
 </span><span id="__span-8-49"><a id="__codelineno-8-49" name="__codelineno-8-49" href="#__codelineno-8-49"></a><span class="nb">print</span><span class="p">(</span><span class="n">restored_text</span><span class="p">[:</span><span class="mi">500</span><span class="p">]</span> <span class="o">+</span> <span class="s2">&quot;</span><span class="se">\n</span><span class="s2">...&quot;</span><span class="p">)</span>
 </span></code></pre></div>
-<p>You can also pass a custom list for <code>anonymized_entities</code> or supply your own <code>regex_patterns</code> dict for the first-stage NER (now RE2-powered with 70+ patterns for 30+ countries; see Recipes for examples and <code>conf.DEFAULT_REGEX_PATTERNS</code>).</p>
-<h3 id="advanced-caching-and-full-control">Advanced: Caching and Full Control<a class="headerlink" href="#advanced-caching-and-full-control" title="Permanent link">&para;</a></h3>
+<p>You can also pass a custom list for <code>anonymized_entities</code> or supply your own <code>regex_patterns</code> dict for the first-stage regex pass (powered by <code>id-extract</code>'s linear-time Rust engine with 146 patterns across 38 countries; see Recipes for examples and <code>conf.DEFAULT_REGEX_PATTERNS</code>).</p>
+<h3 id="advanced-streaming-native-vault-io-and-caching">Advanced: Streaming, Native Vault I/O, and Caching<a class="headerlink" href="#advanced-streaming-native-vault-io-and-caching" title="Permanent link">&para;</a></h3>
+<p>When the compiled Rust <code>_native</code> module is loaded (default in prebuilt wheels; set <code>ANONYMIZER_PURE_PYTHON=1</code> to force the pure-Python fallback), additional constant-memory and locked-memory helpers are available:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pdf_anonymizer_core.spans</span><span class="w"> </span><span class="kn">import</span> <span class="n">replace_entities_file</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pdf_anonymizer_core.tables</span><span class="w"> </span><span class="kn">import</span> <span class="n">stream_anonymize_csv_file</span>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pdf_anonymizer_core.mapping_crypto</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>    <span class="n">decrypt_mapping_from_file</span><span class="p">,</span>
+</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>    <span class="n">encrypt_mapping_to_file</span><span class="p">,</span>
+</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="p">)</span>
+</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>
+</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="c1"># Constant-memory chunked text and CSV replacement using an existing mapping</span>
+</span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="n">replace_entities_file</span><span class="p">(</span><span class="s2">&quot;large.txt&quot;</span><span class="p">,</span> <span class="s2">&quot;large.anon.txt&quot;</span><span class="p">,</span> <span class="nb">list</span><span class="p">(</span><span class="n">mapping</span><span class="p">),</span> <span class="n">mapping</span><span class="p">)</span>
+</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="n">rows</span><span class="p">,</span> <span class="n">modified</span> <span class="o">=</span> <span class="n">stream_anonymize_csv_file</span><span class="p">(</span><span class="s2">&quot;large.csv&quot;</span><span class="p">,</span> <span class="s2">&quot;large.anon.csv&quot;</span><span class="p">,</span> <span class="n">mapping</span><span class="p">,</span> <span class="nb">list</span><span class="p">(</span><span class="n">mapping</span><span class="p">))</span>
+</span><span id="__span-9-11"><a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a>
+</span><span id="__span-9-12"><a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a><span class="c1"># Locked-memory mapping file encryption/decryption (reads ANONYMIZER_MAPPING_KEY directly in Rust when passphrase=None)</span>
+</span><span id="__span-9-13"><a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a><span class="n">encrypt_mapping_to_file</span><span class="p">(</span><span class="s2">&quot;data/mappings/doc.mapping.json.enc&quot;</span><span class="p">,</span> <span class="p">{</span><span class="n">v</span><span class="p">:</span> <span class="n">k</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">mapping</span><span class="o">.</span><span class="n">items</span><span class="p">()})</span>
+</span><span id="__span-9-14"><a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a><span class="n">restored_map</span> <span class="o">=</span> <span class="n">decrypt_mapping_from_file</span><span class="p">(</span><span class="s2">&quot;data/mappings/doc.mapping.json.enc&quot;</span><span class="p">)</span>
+</span></code></pre></div>
 <p>LLM response caching is <strong>off by default</strong> (cached entries contain both the source chunk and extracted entities). Enable or relocate it explicitly with <code>configure_cache</code>:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pdf_anonymizer_core.llm_provider</span><span class="w"> </span><span class="kn">import</span> <span class="n">configure_cache</span>
-</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="n">configure_cache</span><span class="p">(</span><span class="n">enabled</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">cache_dir</span><span class="o">=</span><span class="s2">&quot;my-cache&quot;</span><span class="p">,</span> <span class="n">cache_file</span><span class="o">=</span><span class="s2">&quot;responses.json&quot;</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pdf_anonymizer_core.llm_provider</span><span class="w"> </span><span class="kn">import</span> <span class="n">configure_cache</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="n">configure_cache</span><span class="p">(</span><span class="n">enabled</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">cache_dir</span><span class="o">=</span><span class="s2">&quot;my-cache&quot;</span><span class="p">,</span> <span class="n">cache_file</span><span class="o">=</span><span class="s2">&quot;responses.json&quot;</span><span class="p">)</span>
 </span></code></pre></div>
 <p>Related helpers (report only, they do not rewrite text):</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pdf_anonymizer_core.verify</span><span class="w"> </span><span class="kn">import</span> <span class="n">verify_anonymized_text</span><span class="p">,</span> <span class="n">write_residual_report</span>
-</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pdf_anonymizer_core.risk</span><span class="w"> </span><span class="kn">import</span> <span class="n">assess_linkage_risk</span><span class="p">,</span> <span class="n">write_risk_report</span>
-</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>
-</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="n">write_residual_report</span><span class="p">(</span><span class="n">verify_anonymized_text</span><span class="p">(</span><span class="n">anonymized_text</span><span class="p">),</span> <span class="n">anonymized_path</span><span class="p">)</span>
-</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="n">write_risk_report</span><span class="p">(</span><span class="n">assess_linkage_risk</span><span class="p">(</span><span class="n">anonymized_text</span><span class="p">),</span> <span class="n">anonymized_path</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pdf_anonymizer_core.verify</span><span class="w"> </span><span class="kn">import</span> <span class="n">verify_anonymized_text</span><span class="p">,</span> <span class="n">write_residual_report</span>
+</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pdf_anonymizer_core.risk</span><span class="w"> </span><span class="kn">import</span> <span class="n">assess_linkage_risk</span><span class="p">,</span> <span class="n">write_risk_report</span>
+</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>
+</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="n">write_residual_report</span><span class="p">(</span><span class="n">verify_anonymized_text</span><span class="p">(</span><span class="n">anonymized_text</span><span class="p">),</span> <span class="n">anonymized_path</span><span class="p">)</span>
+</span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="n">write_risk_report</span><span class="p">(</span><span class="n">assess_linkage_risk</span><span class="p">(</span><span class="n">anonymized_text</span><span class="p">),</span> <span class="n">anonymized_path</span><span class="p">)</span>
 </span></code></pre></div>
 <p>For the complete <code>anonymize_file</code> signature (including <code>chunk_overlap</code>, <code>regex_patterns</code>, <code>max_retries</code>, <code>operators</code>, <code>seed_mapping</code>, gazetteers, <code>use_llm</code>, etc.) see the <a href="../api-reference/">auto-generated API Reference</a> or the Recipes page. Pass <code>use_llm=False</code> (or <code>-p regex-only</code> / <code>--no-llm</code> on the CLI) to skip the language model.</p>
 <hr />

@@ -3915,7 +3915,7 @@
 <td style="text-align: left;"><code>--no-llm</code></td>
 <td style="text-align: left;">flag</td>
 <td style="text-align: left;">off</td>
-<td style="text-align: left;">Skip the language model. Only the RE2 regex stage runs. Names and identity clues will be missed. Same as <code>-p regex-only</code>.</td>
+<td style="text-align: left;">Skip the language model. Only the linear-time Rust regex stage (<code>id-extract</code>) runs. Names and identity clues will be missed. Same as <code>-p regex-only</code>.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>--offline</code></td>
@@ -4157,7 +4157,7 @@
 </span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>pdf-anonymizer<span class="w"> </span>run<span class="w"> </span>contract.pdf<span class="w"> </span>--countries<span class="w"> </span>US,GB
 </span></code></pre></div>
 <p>See the <a href="../recipes/">Recipes &amp; Common Workflows</a> page for more profile usage patterns.</p>
-<p>The optional HTTP service is a separate package (<code>pdf-anonymizer-api</code>). It is not a CLI command. See <a href="../http-service/">HTTP service and Docker</a>.</p>
+<p>The optional HTTP service is a separate package (<code>pdf-anonymizer-api</code>, or the standalone Rust <code>anonymizer-server</code> binary for regex-only sidecars). It is not a CLI command. See <a href="../http-service/">HTTP service and Docker</a>. For regex-only scanning, scrubbing, and encrypted mapping vault operations without a Python runtime, see the standalone Rust <code>id-extract</code> binary in <a href="../../id-extract/api/#standalone-zero-python-cli-binary">id-extract Install and API</a>.</p>
 <hr />
 <h2 id="models-providers">Models &amp; Providers<a class="headerlink" href="#models-providers" title="Permanent link">&para;</a></h2>
 <p>You can select a model via the <code>--model-name</code> option. PDF Anonymizer can use pre-configured alias strings or dynamically resolve model paths using the format <code>provider/model-identifier</code>.</p>

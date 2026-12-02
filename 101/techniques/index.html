@@ -3568,7 +3568,7 @@
 <h2 id="4-unstructured-text-de-identification-and-evaluation">4. Unstructured Text De-identification and Evaluation<a class="headerlink" href="#4-unstructured-text-de-identification-and-evaluation" title="Permanent link">&para;</a></h2>
 <p>Narrative documents (PDFs, clinical notes, legal filings) lack fixed schemas. Practical text de-identification systems combine three layers of detection:</p>
 <ol>
-<li><strong>Deterministic patterns and checksums:</strong> Linear-time regular expressions (RE2) paired with algorithmic validators (Luhn for payment cards, ISO 13616 mod-97 for IBAN, national ID check digits). High precision on structured strings; blind to names and prose context.</li>
+<li><strong>Deterministic patterns and checksums:</strong> Linear-time regular expressions (e.g., Rust <code>regex</code> or RE2) paired with algorithmic validators (Luhn for payment cards, ISO 13616 mod-97 for IBAN, national ID check digits). High precision on structured strings; blind to names and prose context.</li>
 <li><strong>Classical and span NER:</strong> Sequence taggers (e.g., spaCy, Microsoft Presidio) and zero-shot span extractors (e.g., GLiNER) detect named entities (<code>PERSON</code>, <code>ORGANIZATION</code>, <code>LOCATION</code>, <code>DATE</code>) locally. Sensitive to phrasing and generally unable to detect indirect descriptions without explicit names.</li>
 <li><strong>Contextual LLM detection:</strong> Instruction-tuned language models detect coreferent variations and indirect identifying descriptions (e.g., <em>"the CEO of Tesla in Austin"</em>), at higher compute cost and with non-deterministic variance.</li>
 </ol>

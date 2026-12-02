@@ -3227,7 +3227,7 @@
 
 
 <h1 id="identifier-syntax-and-check-digit-algorithms">Identifier Syntax and Check-Digit Algorithms<a class="headerlink" href="#identifier-syntax-and-check-digit-algorithms" title="Permanent link">&para;</a></h1>
-<p>Regular expressions match only <strong>lexical shape</strong> — digit counts, prefixes, and delimiters. In free text, shapes alone collide frequently with order numbers, timestamps, section headings, and serial codes. Because regular-expression engines like RE2 cannot compute arithmetic check digits, <code>id-extract</code> pairs linear-time syntax matching with a second deterministic <strong>checksum validation</strong> stage (<code>id_extract/checksums.py</code>).</p>
+<p>Regular expressions match only <strong>lexical shape</strong> — digit counts, prefixes, and delimiters. In free text, shapes alone collide frequently with order numbers, timestamps, section headings, and serial codes. Because linear-time regular-expression engines (such as Rust <code>regex</code> or RE2) cannot compute arithmetic check digits, <code>id-extract</code> pairs linear-time syntax matching with a second deterministic <strong>checksum validation</strong> stage (implemented natively in <code>crates/id-extract-core</code> and re-exported through <code>id_extract/checksums.py</code>).</p>
 <hr />
 <h2 id="1-major-check-digit-families">1. Major Check-Digit Families<a class="headerlink" href="#1-major-check-digit-families" title="Permanent link">&para;</a></h2>
 <p>National and payment identifiers typically embed one or two redundant check digits designed to catch transcription errors (single-digit substitutions and adjacent transpositions):</p>
