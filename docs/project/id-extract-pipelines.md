@@ -6,11 +6,13 @@ description: Guide for data, fintech, and security engineers using id-extract st
 
 Data, fintech, and security engineers often need deterministic structured PII detection (IBANs, payment cards, tax/national IDs, emails, IPs) in CI gates, log scrubbers, serverless functions, or ETL jobs where installing PyTorch or `spaCy` is unacceptable.
 
-`id-extract` depends only on `google-re2` (guaranteed linear-time matching, immune to catastrophic backtracking / ReDoS), covers **38 countries** with **26 check-digit validators**, and returns exact character spans without modifying text.
+`id-extract` has **zero runtime dependencies** (powered by a compiled Rust linear-time `regex::RegexSet` engine, immune to catastrophic backtracking / ReDoS, distributed as prebuilt `cp310-abi3` wheels), covers **38 countries** with **26 check-digit validators**, and returns exact character spans without modifying text.
 
 ```bash
 pip install id-extract
 ```
+
+For batch workloads (CSV columns, NDJSON logs, or document paragraphs), call `extract_many(texts, countries=...)` to scan an entire batch in a single GIL-releasing native call. For non-Python shell pipelines or CI runners without Python, use the standalone ~3–4 MiB Rust `id-extract` binary from [GitHub Releases](https://github.com/leo-gan/anonymizer/releases) (`id-extract scan app.log --countries US,GB --line-by-line --format jsonl`).
 
 ---
 
@@ -82,7 +84,7 @@ from id_extract import extract
 from presidio_analyzer import EntityRecognizer, RecognizerResult
 
 class IdExtractRecognizer(EntityRecognizer):
-    """Bridge id-extract's RE2 + checksum catalog into Presidio AnalyzerEngine."""
+    """Bridge id-extract's linear-time Rust regex + checksum catalog into Presidio AnalyzerEngine."""
 
     def __init__(self, countries: list[str], supported_entities: list[str]):
         super().__init__(

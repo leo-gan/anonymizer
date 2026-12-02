@@ -13,4 +13,6 @@ Docker files live in this package. From the repository root:
 docker compose -f packages/pdf-anonymizer-api/docker-compose.yml up --build
 ```
 
+For regex-only workloads that do not need Python, GLiNER, or LLM providers, a standalone zero-Python Rust `axum` sidecar (`anonymizer-server`, implementing the same `/health`, `/anonymize`, `/deanonymize`, `/verify`, and `/report` routes) is shipped on [GitHub Releases](https://github.com/leo-gan/anonymizer/releases) and built via `crates/anonymizer-server/Dockerfile`.
+
 Docs: [HTTP service and Docker](https://leo-gan.github.io/anonymizer/project/http-service/) · [Anonymization Handbook](https://leo-gan.github.io/anonymizer/101/).

@@ -33,7 +33,7 @@ flowchart TD
 | **Public release of tabular survey / clinical microdata** | Generalization & suppression ($k$-anonymity, $\ell$-diversity, $t$-closeness) + prosecutor/journalist risk audit | ARX Data Anonymizer, `sdcMicro` | High-dimensional linkage if $Q$ is incomplete; utility loss on rare strata. |
 | **Large-scale aggregate telemetry or public statistics** | $(\varepsilon, \delta)$-Differential Privacy (Laplace / Gaussian mechanisms, privacy-budget accounting) | OpenDP, Tumult Analytics, Google DP | Noise degrades small-group counts; requires formal budget governance across queries. |
 | **Database join keys / schema-constrained structured fields** | Keyed $\text{HMAC}_K$ or Format-Preserving Encryption (NIST FF1) with separated key management | Standard crypto libraries + KMS / vault | Deterministic equality & frequency remain visible; small domains weaken FPE. |
-| **Sending contracts, notes, or reports to an external LLM and restoring answers** | Reversible hybrid pseudonymization (RE2 + local NER / local LLM) + encrypted or ephemeral mapping | `pdf-anonymizer`, custom Presidio + vault | Indirect contextual clues may persist; output remains personal data while mapping exists. |
+| **Sending contracts, notes, or reports to an external LLM and restoring answers** | Reversible hybrid pseudonymization (linear-time regex + local NER / local LLM) + encrypted or ephemeral mapping | `pdf-anonymizer`, custom Presidio + vault | Indirect contextual clues may persist; output remains personal data while mapping exists. |
 | **Permanent publication of sanitized PDFs or Word filings** | Hybrid detection + content-stream glyph excision + metadata/layer/history stripping + human sign-off | `pdf-anonymizer --redact`, MAT2, native PDF redactors | Embedded raster images, indirect narrative context, and OCR errors still require human inspection. |
 | **Training or fine-tuning an ML / LLM model on sensitive text** | Pre-training PII scrubbing + DP-SGD / deduplication + membership-inference testing | Scrubbing pipelines + Opacus / JAX-privacy | Scrubbing alone does not prevent memorization of non-PII identifying facts; DP-SGD reduces model utility. |
 
@@ -43,7 +43,7 @@ flowchart TD
 
 | Anti-Pattern | Why It Fails | Recommended Correction |
 |---|---|---|
-| **Sending raw sensitive PDFs to a public cloud API in order to "anonymize" them** | Transfers raw personal data across the very trust boundary you sought to protect. | Run local detection first (RE2, local span NER, or local Ollama) or use an enterprise boundary with a signed DPA. |
+| **Sending raw sensitive PDFs to a public cloud API in order to "anonymize" them** | Transfers raw personal data across the very trust boundary you sought to protect. | Run local detection first (linear-time regex, local span NER, or local Ollama) or use an enterprise boundary with a signed DPA. |
 | **Black-box PDF overlays without content-stream excision** | Text stays selectable and extractable beneath the rectangle (Lecture 5). | Excise glyphs from `/Contents`, wipe `/Info`/XMP/attachments, and rewrite without `/Prev` history. |
 | **Unsalted `SHA-256` / `MD5` over SSNs, phones, or ZIP codes** | Trivially reversed via brute-force dictionary lookup (Lecture 6). | Use keyed $\text{HMAC}_K$ with a separated secret key, or randomized stand-ins. |
 | **Evaluating only on synthetic benchmarks** | Masks severe recall drops on real-world quasi-identifiers and dates (Lecture 7). | Audit on domain-realistic corpora (e.g., TAB) and split metrics by direct vs. quasi-identifiers. |

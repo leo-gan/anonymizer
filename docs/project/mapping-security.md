@@ -52,11 +52,12 @@ flowchart TD
 
 | Module | Role |
 |---|---|
-| `mapping_crypto.py` | Envelope format, Argon2id, AES-256-GCM, AAD, metadata validation, public encrypt/decrypt API |
-| `secure_memory.py` | `SecureBytes`, `wipe_mutable`, `constant_time_equals`, `mlock`, `MADV_DONTDUMP` |
-| `secure_io.py` | Atomic same-directory replace, `0600` files, `0700` mapping directory |
-| `utils.save_results` / `deanonymize_file` | Hash the source file into AAD, honour ephemeral mode, wipe in-process maps after restore |
-| CLI | `--ephemeral-mapping`, `--source-sha256` (deanonymize), existing `--mapping-passphrase` |
+| `crates/anonymizer-vault` (via `pdf_anonymizer_core._native`) | Default compiled Rust crypto backend: page-aligned `LockedBuf` (`mmap` + `mlock` + `MADV_DONTDUMP` + `zeroize` on drop), pre-KDF validation with `subtle` constant-time checks, Argon2id / scrypt + AES-256-GCM + canonical AAD, atomic `0600` I/O, deterministic `ENC1_` tokens, and direct env-var file encrypt/decrypt. Shared by the standalone `id-extract vault` CLI. |
+| `mapping_crypto.py` | Public Python encrypt/decrypt API (`encrypt_mapping`, `decrypt_mapping`, `encrypt_mapping_to_file`, `decrypt_mapping_from_file`, `load_mapping_payload`), delegating to `anonymizer-vault` when `_native` is loaded and falling back transparently to pure Python (`ANONYMIZER_PURE_PYTHON=1`). |
+| `secure_memory.py` | Pure-Python fallback for `SecureBytes`, `wipe_mutable`, `constant_time_equals`, `mlock`, and `MADV_DONTDUMP`. |
+| `secure_io.py` | Atomic same-directory replace, `0600` files, `0700` mapping directory. |
+| `utils.save_results` / `deanonymize_file` | Hash the source file into AAD, honour ephemeral mode, wipe in-process maps after restore. |
+| CLI (`pdf-anonymizer` & `id-extract vault`) | `--ephemeral-mapping`, `--source-sha256` (deanonymize), `--mapping-passphrase`, plus standalone zero-Python `id-extract vault encrypt\|decrypt\|inspect`. |
 
 ### Envelope v2 (what we write now)
 
@@ -192,28 +193,16 @@ file used to create them.
 
 ### Zeroization, `mlock`, `MADV_DONTDUMP`
 
-Python `str` / `bytes` are immutable. The runtime can intern them, copy
-them, and leave them in heap until GC. We cannot promise a wipe of the
-caller's passphrase string.
+Python `str` / `bytes` are immutable. The runtime can intern them, copy them, and leave them in heap until GC. We cannot promise a wipe of a passphrase string passed in as a Python `str`.
 
-What we *can* own:
+By default (when the compiled Rust `_native` module is loaded), cryptographic operations run inside `crates/anonymizer-vault` using `LockedBuf` — a page-aligned anonymous `mmap` with best-effort `mlock` (keep the page out of swap) and Linux `madvise(..., MADV_DONTDUMP)` (keep it out of core dumps), guaranteed `zeroize` + `munlock` + `munmap` on `Drop`:
 
-* passphrase UTF-8 bytes (`SecureBytes`)
-* the 32-byte derived key (`SecureBytes`, filled with Argon2id
-  `derive_into` so the KDF writes straight into our page)
-* the JSON plaintext of the mapping (`bytearray`, wiped in a `finally`)
-* the encoded buffer used by `write_private_json`
+* When using `encrypt_mapping_to_file` / `decrypt_mapping_from_file` with `passphrase=None` (or the standalone Rust `id-extract vault` / `id-extract scrub --passphrase-env` CLI), Rust reads `ANONYMIZER_MAPPING_KEY` directly into `LockedBuf`, derives the 32-byte Argon2id key straight into `LockedBuf`, encrypts/decrypts, and performs the atomic `0600` file write without ever creating immutable Python `str`/`bytes` copies of the passphrase, derived key, or JSON plaintext inside the crypto path.
+* When `_native` is unavailable or `ANONYMIZER_PURE_PYTHON=1` is set, `secure_memory.py` provides the same best-effort `mmap` + `mlock` + `MADV_DONTDUMP` + `ctypes.memset` wipe path for the buffers Python owns (`SecureBytes` passphrase/key buffers, `bytearray` mapping plaintext, and encoded write buffers).
 
-`SecureBytes` is a page-aligned anonymous `mmap`. On Linux we call
-`mlock` (keep the page out of swap) and `madvise(..., MADV_DONTDUMP)`
-(keep it out of core dumps). Both are best-effort: they fail on
-`RLIMIT_MEMLOCK`, missing symbols, or non-Linux, and we still encrypt.
+Both `mlock` and `MADV_DONTDUMP` are best-effort: they fail non-fatally on tight `RLIMIT_MEMLOCK`, missing symbols, or non-Linux systems, and encryption still proceeds.
 
-Wipe uses `ctypes.memset` so the store is harder to treat as dead.
-
-After `deanonymize_file` finishes, the recovered `dict`s are `.clear()`'d.
-That drops the references; it does not overwrite interned `str` objects.
-That limit is documented rather than papered over.
+After `deanonymize_file` finishes, the recovered Python `dict`s are `.clear()`'d. That drops references; it does not overwrite interned CPython `str` objects. That limit is documented rather than papered over (and eliminated for vault-only workflows when using the standalone Rust `id-extract` binary).
 
 ### Ephemeral mode
 
@@ -374,7 +363,12 @@ pdf-anonymizer deanonymize \
 ```
 
 ```python
-from pdf_anonymizer_core.mapping_crypto import encrypt_mapping, decrypt_mapping
+from pdf_anonymizer_core.mapping_crypto import (
+    decrypt_mapping,
+    decrypt_mapping_from_file,
+    encrypt_mapping,
+    encrypt_mapping_to_file,
+)
 from pdf_anonymizer_core.utils import save_results
 
 envelope = encrypt_mapping(
@@ -383,6 +377,18 @@ envelope = encrypt_mapping(
     source_sha256="ab" * 32,
 )
 save_results(text, mapping, path, ephemeral_mapping=True)
+
+# Direct native-vault file I/O (reads ANONYMIZER_MAPPING_KEY directly into locked memory when passphrase is omitted)
+encrypt_mapping_to_file("data/mappings/report.mapping.json.enc", {"PERSON_1": "Ada Lovelace"})
+restored_map = decrypt_mapping_from_file("data/mappings/report.mapping.json.enc")
+```
+
+Wire-compatible standalone Rust CLI (`crates/id-extract-cli`, no Python required):
+
+```bash
+id-extract vault inspect data/mappings/report.mapping.json.enc
+ANONYMIZER_MAPPING_KEY='a long secret' id-extract vault decrypt \
+  data/mappings/report.mapping.json.enc --passphrase-env ANONYMIZER_MAPPING_KEY
 ```
 
 `encrypt_mapping(mapping, passphrase)` with no keywords still works. The

@@ -7,7 +7,7 @@ It is a reversible pseudonymizer, not a legal compliance certificate. Full guide
 ## Installation
 
 ```bash
-# Base library (RE2 structured detection via id-extract; CSV supported)
+# Base library (linear-time Rust structured detection via id-extract; CSV supported)
 pip install pdf-anonymizer-core
 
 # Provider and format extras (combine as needed)
@@ -26,9 +26,10 @@ The core library does not automatically load `.env` files; set variables in your
 
 - Provider keys (only for remote models you invoke): `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `HUGGING_FACE_TOKEN`, `OPENROUTER_API_KEY`
 - `OLLAMA_HOST`: optional local Ollama URL (default `http://localhost:11434`)
-- `ANONYMIZER_MAPPING_KEY`: optional passphrase to encrypt mappings as `*.mapping.json.enc` (Argon2id + AES-256-GCM + source-hash AAD)
+- `ANONYMIZER_MAPPING_KEY`: optional passphrase to encrypt mappings as `*.mapping.json.enc` (Argon2id + AES-256-GCM + source-hash AAD; read directly into locked native memory when using `encrypt_mapping_to_file` / `decrypt_mapping_from_file`)
 - `ANONYMIZER_FAKE_SECRET`: required seed when using the `fake` operator
 - `ANONYMIZER_ENCRYPT_SECRET`: required secret when using the `encrypt` operator (`ENC1_…` tokens)
+- `ANONYMIZER_PURE_PYTHON=1`: optional debug/fallback toggle to bypass the compiled Rust `_native` accelerator and run the pure-Python implementations
 
 ## Quick Start
 
@@ -62,9 +63,10 @@ restored_path, stats_path = deanonymize_file(anon_path, map_path)
 ## Key Capabilities
 
 - **Profiles (`ConfigProfile`):** `BEST_QUALITY` (`detailed` prompt, detects indirect identity clues), `BEST_SPEED` (default), `BEST_COST`, and `REGEX_ONLY` (`use_llm=False`, offline).
-- **Hybrid detection & checksums:** RE2 patterns via `id-extract` (universal + 38 countries, `filter_regex_patterns`), 26 check-digit validators (`TYPE_LIKE` vs. strict drop), optional local GLiNER (`use_ner=True`), and multi-provider LLMs.
-- **Span replacement & operators:** Character-interval longest-span replacement with per-type operators (`replace`, `mask`, `hash`, `generalize`, `shift`, `fake`, `encrypt`), `keep_list`/`deny_list`, `seed_mapping`, `min_confidence`, and `EntityProfile.HIPAA_SAFE_HARBOR`.
-- **Tables & Word:** `anonymize_tabular_file` (`.csv`/`.xlsx`, plus optional `table_privacy` $k$-anonymity reporting) and `anonymize_docx_file` (`.docx`).
+- **Hybrid detection & checksums:** Linear-time Rust regex patterns via `id-extract` (universal + 38 countries, `filter_regex_patterns`, batched `extract_many`), 26 check-digit validators (`TYPE_LIKE` vs. strict drop), optional local GLiNER (`use_ner=True`), and multi-provider LLMs.
+- **Span replacement & operators:** Native `aho-corasick` span replacement (`replace_entities`, plus streaming `replace_entities_file`) with per-type operators (`replace`, `mask`, `hash`, `generalize`, `shift`, `fake`, `encrypt`), `keep_list`/`deny_list`, `seed_mapping`, `min_confidence`, and `EntityProfile.HIPAA_SAFE_HARBOR`.
+- **Tables & Word:** `anonymize_tabular_file` (`.csv`/`.xlsx`, plus native-accelerated `table_privacy` $k$-anonymity reporting and constant-memory `stream_anonymize_csv_file`) and `anonymize_docx_file` (`.docx`).
+- **Hardened mapping vault:** Page-aligned locked-memory Rust vault (`mlock` + `MADV_DONTDUMP` + `zeroize`, atomic `0600` writes, v1/v2 envelope compatibility, `encrypt_mapping_to_file` / `decrypt_mapping_from_file`) with transparent pure-Python fallback.
 - **Verification & hygiene:** `verify_anonymized_text`, `apply_residuals`, `assess_linkage_risk`, `configure_cache` (off by default), and `purge_local_artifacts`.
 
 ## Documentation

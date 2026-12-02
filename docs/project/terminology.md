@@ -112,7 +112,7 @@ The eval code’s type lists live in `tests/eval/metrics.py` (`DIRECT_TYPES`, `Q
 
 | Term | Meaning here |
 |---|---|
-| **Regex stage** / **RE2** | The first pass: regular expressions with the RE2 engine (linear time, no catastrophic backtracking). |
+| **Regex stage** | The first pass: linear-time regular expressions (`regex::RegexSet` in Rust `id-extract`, formerly RE2; guaranteed linear time, no catastrophic backtracking). |
 | **Regex-only** | `--no-llm` / `-p regex-only`. No language model. Names and identity clues are missed. PR CI uses this so no API key is required. |
 | **LLM NER** | The language-model pass that finds names and, in `detailed`, identity clues. |
 | **NER** | Named-entity recognition. Optional local span model (GLiNER, `[ner]` extra) for names and organizations. |

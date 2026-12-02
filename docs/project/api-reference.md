@@ -111,6 +111,8 @@ The package ships three ready-to-use prompt templates.
 
 ::: pdf_anonymizer_core.tables.load_review_text
 
+::: pdf_anonymizer_core.tables.stream_anonymize_csv_file
+
 ---
 
 ## Word (DOCX)

@@ -74,7 +74,7 @@ pdf-anonymizer deanonymize \
   data/mappings/document.mapping.json
 ```
 
-Notes: LLM response caching is **off by default** (pass `--cache` to opt in; cached files are mode `0600` with 24-hour TTL). Text and PDF are chunked in memory; CSV, Excel, and Word inputs are capped at 50 MiB (see [Large Documents](https://leo-gan.github.io/anonymizer/project/recipes/#processing-very-large-documents)).
+Notes: LLM response caching is **off by default** (pass `--cache` to opt in; cached files are mode `0600` with 24-hour TTL). Text and PDF are chunked in memory; in-memory CSV, Excel, and Word inputs are capped at 50 MiB (see [Large Documents](https://leo-gan.github.io/anonymizer/project/recipes/#processing-very-large-documents)). For zero-Python regex-only log/text scanning, scrubbing, and encrypted mapping vault management, a standalone Rust `id-extract` binary is also published on [GitHub Releases](https://github.com/leo-gan/anonymizer/releases).
 
 ## Documentation
 
