@@ -510,3 +510,49 @@ class TestEphemeralMapping:
         )
         assert mapping_path == ""
         assert not (tmp_path / "data/mappings/note.mapping.json").exists()
+
+
+class TestRustVaultInterop:
+    def test_python_and_rust_envelopes_interoperate(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        from pdf_anonymizer_core.mapping_crypto import (
+            decrypt_mapping_from_file,
+            encrypt_mapping_to_file,
+        )
+        from pdf_anonymizer_core.operators import decrypt_value, encrypt_value
+
+        mapping = {"PERSON_1": "Ada Lovelace", "EMAIL_1": "ada@example.com"}
+        digest = "ab" * 32
+
+        # 1. Legacy v1 (Python scrypt) -> Rust decrypt
+        monkeypatch.delenv("ANONYMIZER_PURE_PYTHON", raising=False)
+        v1_env = legacy_v1_encrypt(mapping, "legacy-pass")
+        assert decrypt_mapping(v1_env, "legacy-pass") == mapping
+
+        # 2. Pure-Python v2 -> Rust decrypt
+        monkeypatch.setenv("ANONYMIZER_PURE_PYTHON", "1")
+        py_v2 = encrypt_mapping(mapping, "v2-pass", source_sha256=digest)
+        py_tok = encrypt_value("Ada Lovelace", "tok-secret")
+
+        monkeypatch.delenv("ANONYMIZER_PURE_PYTHON", raising=False)
+        assert decrypt_mapping(py_v2, "v2-pass", source_sha256=digest) == mapping
+        rs_tok = encrypt_value("Ada Lovelace", "tok-secret")
+        assert rs_tok == py_tok  # deterministic ENC1_ token byte-for-byte identical
+        assert decrypt_value(py_tok, "tok-secret") == "Ada Lovelace"
+
+        # 3. Rust v2 -> Pure-Python decrypt
+        rs_v2 = encrypt_mapping(mapping, "v2-pass", source_sha256=digest)
+        monkeypatch.setenv("ANONYMIZER_PURE_PYTHON", "1")
+        assert decrypt_mapping(rs_v2, "v2-pass", source_sha256=digest) == mapping
+        assert decrypt_value(rs_tok, "tok-secret") == "Ada Lovelace"
+
+        # 4. Direct Rust file-to-file reading passphrase from env var
+        monkeypatch.delenv("ANONYMIZER_PURE_PYTHON", raising=False)
+        monkeypatch.setenv("ANONYMIZER_MAPPING_KEY", "env-vault-secret")
+        vault_path = tmp_path / "vault.mapping.json.enc"
+        encrypt_mapping_to_file(vault_path, mapping, source_sha256=digest)
+        assert stat.S_IMODE(vault_path.stat().st_mode) == PRIVATE_FILE_MODE
+        assert (
+            decrypt_mapping_from_file(vault_path, source_sha256=digest) == mapping
+        )

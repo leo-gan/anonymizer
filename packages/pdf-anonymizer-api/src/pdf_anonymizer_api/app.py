@@ -6,6 +6,7 @@ or a compose network. This package calls ``pdf-anonymizer-core`` only.
 
 from __future__ import annotations
 
+from importlib.metadata import PackageNotFoundError, version as _pkg_version
 from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
@@ -28,6 +29,10 @@ from pdf_anonymizer_core.verify import verify_anonymized_text
 
 API_INSTALL_MESSAGE = "HTTP service requires: pip install pdf-anonymizer-api"
 MAX_TEXT_CHARS = 5_000_000
+try:
+    API_VERSION = _pkg_version("pdf-anonymizer-api")
+except PackageNotFoundError:
+    API_VERSION = "0.37.0"
 _PROMPTS = {
     "simple": simple.prompt_template,
     "detailed": detailed.prompt_template,
@@ -177,12 +182,12 @@ def create_app():
             "Local HTTP wrapper around pdf-anonymizer-core. "
             "No authentication. Bind to localhost or a compose network."
         ),
-        version="0.26.0",
+        version=API_VERSION,
     )
 
     @application.get("/health")
     def health() -> Dict[str, str]:
-        return {"status": "ok", "version": "0.26.0"}
+        return {"status": "ok", "version": API_VERSION}
 
     @application.post("/anonymize")
     def anonymize(body: AnonymizeBody) -> Dict[str, Any]:

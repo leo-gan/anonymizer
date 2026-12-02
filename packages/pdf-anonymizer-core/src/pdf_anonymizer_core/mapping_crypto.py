@@ -34,12 +34,28 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
 
+from pdf_anonymizer_core._native_loader import get_native
 from pdf_anonymizer_core.secure_memory import (
     SecureBytes,
     constant_time_equals,
     constant_time_int_equals,
     wipe_mutable,
 )
+
+_DEFAULT_ARGON2ID = Argon2id
+_DEFAULT_SECURE_WIPE = SecureBytes.wipe
+_DEFAULT_WIPE_MUTABLE = wipe_mutable
+
+
+def _native_vault():
+    """Return the native Rust vault unless pure-Python mode or test spies are active."""
+    if (
+        Argon2id is not _DEFAULT_ARGON2ID
+        or SecureBytes.wipe is not _DEFAULT_SECURE_WIPE
+        or wipe_mutable is not _DEFAULT_WIPE_MUTABLE
+    ):
+        return None
+    return get_native()
 
 MAPPING_KEY_ENV = "ANONYMIZER_MAPPING_KEY"
 
@@ -320,6 +336,21 @@ def encrypt_mapping(
         params.update({k: int(v) for k, v in kdf_params.items()})
     params = _validate_kdf_params(VERSION, params)
 
+    native = _native_vault()
+    if native is not None and all(
+        isinstance(k, str) and isinstance(v, str) for k, v in mapping.items()
+    ):
+        envelope_json = native.vault_encrypt_mapping_json(
+            mapping,
+            passphrase,
+            digest or None,
+            schema,
+            params["iterations"],
+            params["lanes"],
+            params["memory_cost"],
+        )
+        return json.loads(envelope_json)
+
     salt = secrets.token_bytes(_SALT_LEN)
     nonce = secrets.token_bytes(_NONCE_LEN)
     aad = encode_aad(digest, schema, VERSION)
@@ -386,6 +417,17 @@ def decrypt_mapping(
                 "Could not decrypt the mapping. Check the passphrase and the file."
             )
 
+    native = _native_vault()
+    if native is not None:
+        return dict(
+            native.vault_decrypt_mapping_json(
+                json.dumps(payload, separators=(",", ":")),
+                passphrase,
+                expected_hash,
+                int(schema_version) if schema_version is not None else None,
+            )
+        )
+
     try:
         with SecureBytes(passphrase.encode("utf-8")) as password:
             with SecureBytes(_KEY_LEN) as key:
@@ -442,3 +484,61 @@ def load_mapping_payload(
     if not isinstance(raw_mapping, dict):
         raise ValueError("Mapping file must be a JSON object.")
     return {str(k): str(v) for k, v in raw_mapping.items()}
+
+
+def encrypt_mapping_to_file(
+    path: str | os.PathLike[str],
+    mapping: Dict[str, str],
+    passphrase: str | None = None,
+    *,
+    source_sha256: str | None = None,
+) -> None:
+    """Encrypt and atomically write a ``0600`` mapping file using locked native memory.
+
+    When ``passphrase`` is omitted, the native vault reads ``ANONYMIZER_MAPPING_KEY``
+    directly into locked memory without creating a Python ``str`` copy.
+    """
+    native = _native_vault()
+    if native is not None:
+        native.vault_encrypt_mapping_to_file(
+            os.fspath(path),
+            {str(k): str(v) for k, v in mapping.items()},
+            passphrase,
+            source_sha256,
+        )
+        return
+    resolved = resolve_mapping_passphrase(passphrase)
+    if not resolved:
+        raise ValueError("A non-empty passphrase is required to encrypt a mapping.")
+    from pdf_anonymizer_core.secure_io import write_private_json
+
+    envelope = encrypt_mapping(mapping, resolved, source_sha256=source_sha256)
+    write_private_json(path, envelope)
+
+
+def decrypt_mapping_from_file(
+    path: str | os.PathLike[str],
+    passphrase: str | None = None,
+    *,
+    source_sha256: str | None = None,
+    schema_version: int | None = None,
+) -> Dict[str, str]:
+    """Read and decrypt a mapping file using locked native memory when available."""
+    native = _native_vault()
+    if native is not None:
+        return dict(
+            native.vault_decrypt_mapping_from_file(
+                os.fspath(path),
+                passphrase,
+                source_sha256,
+                schema_version,
+            )
+        )
+    with open(path, "r", encoding="utf-8") as handle:
+        raw = json.load(handle)
+    return load_mapping_payload(
+        raw,
+        resolve_mapping_passphrase(passphrase),
+        source_sha256=source_sha256,
+        schema_version=schema_version,
+    )

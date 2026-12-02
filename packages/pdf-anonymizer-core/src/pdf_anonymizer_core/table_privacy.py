@@ -13,6 +13,7 @@ import re
 from collections import Counter
 from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
+from pdf_anonymizer_core._native_loader import get_native
 from pdf_anonymizer_core.tables import (
     TableCell,
     TableDocument,
@@ -141,6 +142,13 @@ def choose_levels(
     levels = {column: 0 for column in columns}
     if not rows or not columns:
         return levels
+    native = get_native()
+    if native is not None:
+        col_list = list(columns)
+        kind_list = [kinds[col] for col in col_list]
+        row_list = [["" if v is None else str(v) for v in row] for row in rows]
+        chosen = native.choose_levels(row_list, col_list, kind_list, k)
+        return dict(zip(col_list, chosen))
     for _ in range(sum(_MAX_LEVEL[kinds[column]] for column in columns) + 1):
         projected = _project(rows, columns, kinds, levels)
         counts = Counter(projected)
@@ -177,6 +185,21 @@ def prosecutor_report(
     columns: Optional[Sequence[Mapping[str, str]]] = None,
 ) -> dict:
     """Prosecutor risk for one table. Risk of a row is 1 / class size."""
+    native = get_native()
+    if native is not None:
+        stats = native.prosecutor_stats(
+            [list(row) for row in quasi_rows],
+            k,
+            list(sensitive) if sensitive is not None else None,
+        )
+        report: dict = {
+            "model": "prosecutor",
+            "k": k,
+            **stats,
+            "columns": list(columns or []),
+            "disclaimer": _DISCLAIMER,
+        }
+        return report
     counts: Counter[Tuple[str, ...]] = Counter(quasi_rows)
     risks = [1 / counts[row] for row in quasi_rows] if quasi_rows else []
     sizes = list(counts.values()) if counts else []

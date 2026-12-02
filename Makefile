@@ -1,4 +1,4 @@
-.PHONY: install lint format test test-cov gold-corpus gold-bench gold-bench-id-extract gold-table build-id-extract build-core build-cli build-api clean-id-extract clean-core clean-cli clean-api publish-core publish-cli publish-api publish-core-test publish-cli-test publish-api-test
+.PHONY: install lint format test test-cov rust-test rust-lint build-native-dev build-rust-bins gold-corpus gold-bench gold-bench-id-extract gold-table build-id-extract build-core build-cli build-api clean-id-extract clean-core clean-cli clean-api publish-core publish-cli publish-api publish-core-test publish-cli-test publish-api-test
 
 install:
 	uv pip install -e ./packages/id-extract --system
@@ -6,6 +6,20 @@ install:
 	uv pip install -e ./packages/pdf-anonymizer-cli --system
 	uv pip install -e ./packages/pdf-anonymizer-api --system
 	uv pip install -e .[dev] --system
+
+rust-lint:
+	cargo clippy --workspace -- -D warnings
+
+rust-test:
+	cargo test -p id-extract-core -p anonymizer-core-rs -p anonymizer-vault -p id-extract-cli -p anonymizer-server
+
+build-native-dev:
+	cargo build --release -p id-extract-py -p anonymizer-core-py
+	cp target/release/lib_native.so packages/id-extract/src/id_extract/_native.abi3.so
+	cp target/release/libanonymizer_core_native.so packages/pdf-anonymizer-core/src/pdf_anonymizer_core/_native.abi3.so
+
+build-rust-bins:
+	cargo build --release -p id-extract-cli -p anonymizer-server
 
 lint:
 	uv run ruff check .

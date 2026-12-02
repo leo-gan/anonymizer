@@ -1,7 +1,7 @@
 [project]
 name = "id-extract"
-version = "0.3.0"
-description = "ReDoS-safe RE2 structured PII and identifier detector across 38 countries with 26 check-digit validators and zero ML dependencies."
+version = "0.5.0"
+description = "ReDoS-safe linear-time Rust structured PII and identifier detector across 38 countries with 26 check-digit validators and zero ML dependencies."
 authors = [{ name = "Leonid Ganeline", email = "leo.gan.57@gmail.com" }]
 license = { text = "MIT" }
 readme = "README.md"
@@ -35,9 +35,7 @@ classifiers = [
     "Topic :: Security",
     "Topic :: Text Processing",
 ]
-dependencies = [
-    "google-re2",
-]
+dependencies = []
 
 [project.urls]
 Homepage = "https://leo-gan.github.io/anonymizer/id-extract/"
@@ -46,11 +44,11 @@ Repository = "https://github.com/leo-gan/anonymizer"
 Issues = "https://github.com/leo-gan/anonymizer/issues"
 
 [build-system]
-requires = ["setuptools>=61.0"]
-build-backend = "setuptools.build_meta"
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
 
-[tool.setuptools]
-package-dir = {"" = "src"}
-
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.maturin]
+manifest-path = "../../crates/id-extract-py/Cargo.toml"
+python-source = "src"
+module-name = "id_extract._native"
+features = ["pyo3/extension-module"]

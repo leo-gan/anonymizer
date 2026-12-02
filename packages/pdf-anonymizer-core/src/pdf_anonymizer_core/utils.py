@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 from typing import Dict, Iterable, Optional, Tuple
 
+from pdf_anonymizer_core._native_loader import get_native
 from pdf_anonymizer_core.conf import (
     DEFAULT_ANONYMIZED_DIR,
     DEFAULT_DEANONYMIZED_DIR,
@@ -339,6 +340,14 @@ def restore_placeholders_in_text(
     text: str, placeholder_to_original: Dict[str, str]
 ) -> tuple[str, set[str]]:
     """Replace longest-first ``PLACEHOLDER`` / ``PLACEHOLDER.v_n`` tokens."""
+    if not text or not placeholder_to_original:
+        return text, set()
+    native = get_native()
+    if native is not None:
+        restored, used_list = native.restore_placeholders_in_text(
+            text, placeholder_to_original
+        )
+        return restored, set(used_list)
     used_placeholders: set[str] = set()
     sorted_placeholders = sorted(placeholder_to_original.keys(), key=len, reverse=True)
     if not sorted_placeholders:

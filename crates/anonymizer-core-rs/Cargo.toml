@@ -1,0 +1,18 @@
+[package]
+name = "anonymizer-core-rs"
+version = "0.37.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Native text span replacement, streaming CSV scrubbing, tabular k-anonymity, and linkage-risk kernels for pdf-anonymizer."
+
+[dependencies]
+aho-corasick = "1.1"
+csv = "1.4"
+regex = "1.12"
+serde = { version = "1.0", features = ["derive"], optional = true }
+
+[features]
+default = ["serde"]
+serde = ["dep:serde"]

@@ -1,29 +1,52 @@
-"""RE2 scan plus checksum relabel. Returns placements, never replacements."""
+"""Linear-time Rust regex-automata scan plus checksum relabel.
+
+Returns placements, never replacements.
+"""
 
 from __future__ import annotations
 
-import logging
-from typing import Dict, Iterable, List, Optional
+from typing import Dict, Iterable, List, Optional, Tuple, Union
 
-import re2 as re
+from id_extract import _native
+from id_extract.types import Entity
 
-from id_extract.checksums import has_checksum, passes_checksum, strict_checksum
-from id_extract.plugins import patterns as load_patterns
-from id_extract.types import Entity, like_type
+OptInArg = Optional[Union[bool, str, Iterable[str]]]
 
-# Same span: drop the broader label when the specific one also matched.
-_PREFERRED_OVER = {
-    "ITIN_US": ("SSN_US", "SSN"),
-    "ATIN_US": ("SSN_US", "SSN"),
-    "DEA_US": ("MEDICAL_LICENSE_US",),
-    "PTIN_US": ("MEDICAL_LICENSE_US",),
-    "A_NUMBER_US": ("MEDICAL_LICENSE_US",),
-    "DL_FL_US": ("DRIVERS_LICENSE_US",),
-    "DL_ON_CA": ("DRIVERS_LICENSE_CA",),
-    "USCIS_RECEIPT_US": ("DOS_CASE_US",),
-    "PHN_BC_CA": ("MEDICAL_NPI_US", "MEDICAL_NPI_US_LIKE"),
-    "CLABE_MX": ("CREDIT_CARD", "CREDIT_CARD_LIKE"),
-}
+
+def _normalize_countries_arg(
+    countries: Optional[Iterable[str] | str],
+) -> Optional[List[str]]:
+    if countries is None:
+        return None
+    if isinstance(countries, str):
+        stripped = countries.strip()
+        if not stripped or stripped.lower() == "all":
+            return None
+        return [stripped]
+    items = [str(code).strip() for code in countries if str(code).strip()]
+    if not items or any(code.upper() == "ALL" for code in items):
+        return None
+    return items
+
+
+def _normalize_opt_in_arg(
+    opt_in: OptInArg,
+) -> Tuple[Optional[str], Optional[List[str]]]:
+    if opt_in is None or opt_in is False:
+        return None, None
+    if opt_in is True:
+        return "all", None
+    if isinstance(opt_in, str):
+        parts = [part.strip().upper() for part in opt_in.split(",") if part.strip()]
+        if not parts or "ALL" in parts:
+            return "all", None
+        return "named", parts
+    parts = [str(key).strip().upper() for key in opt_in if str(key).strip()]
+    if not parts:
+        return None, None
+    if "ALL" in parts:
+        return "all", None
+    return "named", parts
 
 
 def extract(
@@ -31,7 +54,7 @@ def extract(
     patterns: Optional[Dict[str, str]] = None,
     *,
     countries: Optional[Iterable[str] | str] = "all",
-    opt_in: Optional[Iterable[str] | str | bool] = None,
+    opt_in: OptInArg = None,
 ) -> List[Entity]:
     """Scan ``text`` for structured identifiers.
 
@@ -44,77 +67,36 @@ def extract(
     ``<TYPE>_LIKE`` (for example ``IBAN_LIKE``), unless the type is strict.
     A strict failure is dropped. Offsets are character indexes in ``text``.
     """
-    compiled = (
-        patterns if patterns is not None else load_patterns(countries, opt_in=opt_in)
+    if patterns is not None:
+        return _native.extract_custom(text, list(patterns.items()))
+    norm_countries = _normalize_countries_arg(countries)
+    opt_mode, opt_keys = _normalize_opt_in_arg(opt_in)
+    return _native.extract(
+        text,
+        countries=norm_countries,
+        opt_in_mode=opt_mode,
+        opt_in_keys=opt_keys,
     )
-    entities: List[Entity] = []
-
-    for entity_type, pattern_str in compiled.items():
-        try:
-            compiled_pattern = re.compile(pattern_str)
-            for match in compiled_pattern.finditer(text):
-                matched_text = match.group(0)
-                if not matched_text.strip():
-                    continue
-
-                entity_type_upper = entity_type.upper()
-                if has_checksum(entity_type_upper) and not passes_checksum(
-                    entity_type_upper, matched_text
-                ):
-                    if strict_checksum(entity_type_upper):
-                        continue
-                    like = like_type(entity_type_upper)
-                    logging.debug(
-                        "Checksum failed for %s %r; labeling as %s",
-                        entity_type_upper,
-                        matched_text,
-                        like,
-                    )
-                    entity_type_upper = like
-                    score = 0.55
-                elif has_checksum(entity_type_upper):
-                    score = 0.95
-                else:
-                    score = 0.85
-
-                entities.append(
-                    {
-                        "text": matched_text,
-                        "type": entity_type_upper,
-                        "base_form": matched_text,
-                        "start": match.start(),
-                        "end": match.end(),
-                        "score": score,
-                        "source": "regex",
-                    }
-                )
-        except re.error as e:
-            logging.error("Invalid regex pattern configured for %s: %s", entity_type, e)
-
-    return _drop_broader_labels(entities)
 
 
-def _drop_broader_labels(entities: List[Entity]) -> List[Entity]:
-    """Keep the specific type when it occupies the same span as a broader one."""
-    by_span: Dict[tuple[int, int], set[str]] = {}
-    for entity in entities:
-        span = (entity["start"], entity["end"])
-        by_span.setdefault(span, set()).add(entity["type"])
-    dropped: Dict[tuple[int, int], set[str]] = {}
-    for span, types in by_span.items():
-        losers = {
-            loser
-            for winner, broader in _PREFERRED_OVER.items()
-            if winner in types
-            for loser in broader
-            if loser in types
-        }
-        if losers:
-            dropped[span] = losers
-    if not dropped:
-        return entities
-    return [
-        entity
-        for entity in entities
-        if entity["type"] not in dropped.get((entity["start"], entity["end"]), ())
-    ]
+def extract_many(
+    texts: Iterable[str],
+    patterns: Optional[Dict[str, str]] = None,
+    *,
+    countries: Optional[Iterable[str] | str] = "all",
+    opt_in: OptInArg = None,
+) -> List[List[Entity]]:
+    """Batch-scan ``texts`` for structured identifiers in a single native call."""
+    text_list = list(texts)
+    if not text_list:
+        return []
+    if patterns is not None:
+        return _native.extract_many_custom(text_list, list(patterns.items()))
+    norm_countries = _normalize_countries_arg(countries)
+    opt_mode, opt_keys = _normalize_opt_in_arg(opt_in)
+    return _native.extract_many(
+        text_list,
+        countries=norm_countries,
+        opt_in_mode=opt_mode,
+        opt_in_keys=opt_keys,
+    )

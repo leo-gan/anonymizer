@@ -672,3 +672,61 @@ def write_anonymized_table(
     return report
 
 
+def stream_anonymize_csv_file(
+    source_path: str,
+    dest_path: str,
+    orig_to_written: Dict[str, str],
+    entity_texts: Iterable[str],
+    *,
+    delimiter: str = ",",
+    neutralize_formulas: bool = True,
+) -> tuple[int, int]:
+    """Stream-replace entities in a CSV file row-by-row with constant memory.
+
+    Unlike ``load_table``, this path has no 50 MiB / 500,000-cell in-memory cap.
+    Returns ``(rows_processed, cells_modified)``.
+    """
+    from pdf_anonymizer_core._native_loader import get_native
+
+    dest = Path(dest_path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    texts = [text for text in entity_texts if text]
+    delim_byte = delimiter.encode("ascii")[0] if delimiter else ord(",")
+
+    native = get_native()
+    if native is not None:
+        return tuple(
+            native.stream_anonymize_csv(
+                source_path,
+                dest_path,
+                texts,
+                orig_to_written,
+                delim_byte,
+                neutralize_formulas,
+            )
+        )
+
+    rows = 0
+    modified = 0
+    with (
+        open(source_path, "r", encoding="utf-8", newline="") as src,
+        open(dest_path, "w", encoding="utf-8", newline="") as dst,
+    ):
+        reader = csv.reader(src, delimiter=delimiter)
+        writer = csv.writer(dst, delimiter=delimiter)
+        for row in reader:
+            out_row = []
+            for cell in row:
+                replaced = replace_entities(cell, texts, orig_to_written)
+                if replaced != cell:
+                    modified += 1
+                    if neutralize_formulas and replaced.startswith(
+                        ("=", "+", "-", "@", "\t", "\r")
+                    ):
+                        replaced = "'" + replaced
+                out_row.append(replaced)
+            writer.writerow(out_row)
+            rows += 1
+    return rows, modified
+
+

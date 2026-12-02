@@ -157,3 +157,47 @@ def test_in_memory_sheet_shape() -> None:
     report = apply_table_privacy(doc, k=2, quasi_columns=["zip"])
     assert report["sheets"][0]["records"] == 2
     assert cells[1].search_text == cells[2].search_text
+
+
+def test_native_vs_pure_python_table_privacy_and_csv_stream(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from pdf_anonymizer_core.table_privacy import choose_levels
+    from pdf_anonymizer_core.tables import stream_anonymize_csv_file
+
+    rows = [
+        ["02139", "42", "1981-04-12", "F"],
+        ["02138", "44", "1981-05-01", "F"],
+        ["10001", "28", "1995-07-19", "M"],
+        ["10002", "29", "1995-08-22", "M"],
+    ]
+    kinds = {0: "zip", 1: "age", 2: "date", 3: "categorical"}
+
+    monkeypatch.delenv("ANONYMIZER_PURE_PYTHON", raising=False)
+    native_levels = choose_levels(rows, [0, 1, 2, 3], kinds, k=2)
+    native_rep = prosecutor_report(
+        [tuple(r) for r in rows], k=2, sensitive=["flu", "cold", "flu", "flu"]
+    )
+
+    monkeypatch.setenv("ANONYMIZER_PURE_PYTHON", "1")
+    py_levels = choose_levels(rows, [0, 1, 2, 3], kinds, k=2)
+    py_rep = prosecutor_report(
+        [tuple(r) for r in rows], k=2, sensitive=["flu", "cold", "flu", "flu"]
+    )
+    assert native_levels == py_levels
+    assert native_rep == py_rep
+
+    # Streaming CSV path
+    monkeypatch.delenv("ANONYMIZER_PURE_PYTHON", raising=False)
+    src = _write(tmp_path)
+    dst = tmp_path / "streamed.csv"
+    n_rows, n_mod = stream_anonymize_csv_file(
+        str(src),
+        str(dst),
+        {"ada@example.com": "EMAIL_1", "bea@example.com": "EMAIL_2"},
+        ["ada@example.com", "bea@example.com"],
+    )
+    assert n_rows == 4
+    assert n_mod == 2
+    out_text = dst.read_text(encoding="utf-8")
+    assert "EMAIL_1" in out_text and "ada@example.com" not in out_text

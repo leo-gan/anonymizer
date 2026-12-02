@@ -1,6 +1,6 @@
 [project]
 name = "pdf-anonymizer-core"
-version = "0.33.0"
+version = "0.37.0"
 description = "Reversible, context-aware document and table pseudonymizer (RE2, local GLiNER NER, and local/remote LLMs) for PDF, DOCX, CSV, XLSX, Markdown, and text."
 authors = [{ name = "Leonid Ganeline", email = "leo.gan.57@gmail.com" }]
 license = { text = "MIT" }
@@ -40,7 +40,7 @@ classifiers = [
     "Topic :: Text Processing :: Linguistic",
 ]
 dependencies = [
-    "id-extract>=0.3.0",
+    "id-extract>=0.5.0",
     "python-dotenv",
     "pymupdf4llm",
     "langchain-text-splitters",
@@ -66,11 +66,14 @@ Repository = "https://github.com/leo-gan/anonymizer"
 Issues = "https://github.com/leo-gan/anonymizer/issues"
 
 [build-system]
-requires = ["setuptools>=61.0"]
-build-backend = "setuptools.build_meta"
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
 
-[tool.setuptools]
-package-dir = {"" = "src"}
+[tool.maturin]
+manifest-path = "../../crates/anonymizer-core-py/Cargo.toml"
+python-source = "src"
+module-name = "pdf_anonymizer_core._native"
+features = ["pyo3/extension-module"]
 
 [tool.uv.sources]
 id-extract = { workspace = true }

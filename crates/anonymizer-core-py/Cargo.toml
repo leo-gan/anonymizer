@@ -1,0 +1,18 @@
+[package]
+name = "anonymizer-core-py"
+version = "0.37.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "PyO3 abi3 Python bindings for anonymizer-core-rs."
+
+[lib]
+name = "anonymizer_core_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+anonymizer-core-rs = { path = "../anonymizer-core-rs", default-features = false }
+anonymizer-vault = { path = "../anonymizer-vault" }
+pyo3 = { version = "0.24", features = ["abi3-py310", "extension-module"] }
+serde_json = "1.0"

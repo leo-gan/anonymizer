@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/id-extract-core",
+    "crates/id-extract-py",
+    "crates/anonymizer-core-rs",
+    "crates/anonymizer-core-py",
+    "crates/anonymizer-vault",
+    "crates/id-extract-cli",
+    "crates/anonymizer-server",
+]
+
+[workspace.package]
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/leo-gan/anonymizer"
+authors = ["Leonid Ganeline <leo.gan.57@gmail.com>"]
+rust-version = "1.87"

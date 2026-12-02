@@ -67,3 +67,33 @@ def test_tightened_drivers_license_examples_still_match() -> None:
     for expected_type, sample, countries in samples:
         types = {item["type"] for item in extract(sample, countries=countries)}
         assert expected_type in types, f"{expected_type} missed on {sample}"
+
+
+def test_extract_many_matches_single_extract() -> None:
+    from id_extract import extract_many
+
+    texts = [
+        "Email ada@example.com and SSN 123-45-6789",
+        "No structured IDs here",
+        "Привет 👋 Paid €1,234.56 to bob@example.org",
+    ]
+    batched = extract_many(texts, countries=["US"])
+    singles = [extract(t, countries=["US"]) for t in texts]
+    assert batched == singles
+
+    custom = {"EMAIL": patterns(countries=["US"])["EMAIL"]}
+    assert extract_many(texts, patterns=custom) == [
+        extract(t, patterns=custom) for t in texts
+    ]
+
+
+def test_native_catalog_matches_python_country_files() -> None:
+    from id_extract import _native
+
+    native_all = dict(_native.patterns())
+    py_all = patterns(countries="all")
+    assert native_all == py_all
+
+    native_opt = dict(_native.patterns(opt_in_mode="all"))
+    py_opt = patterns(countries="all", opt_in="all")
+    assert native_opt == py_opt
