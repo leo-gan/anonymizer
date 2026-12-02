@@ -35,10 +35,11 @@ The core reference track is vendor-neutral and grounded in peer-reviewed researc
 
 ## 2. Companion Open-Source Software
 
-This repository also ships two modular Python tools that serve as a practical reference implementation and empirical testbed for the concepts in the handbook. Neither tool is a legal compliance certificate.
+This repository also ships modular Python packages (accelerated by compiled Rust crates) and standalone zero-Python binaries that serve as a practical reference implementation and empirical testbed for the concepts in the handbook. Neither tool is a legal compliance certificate.
 
-- **[`pdf-anonymizer`](project/index.md)** — Reversible, context-aware document pseudonymizer for PDF, Markdown, plain text, Word (`.docx`), CSV, and Excel (`.xlsx`). Combines RE2 pattern matching, optional local span NER (GLiNER), and local (Ollama) or remote LLMs with typed placeholders (`PERSON_1`), optional AES-256-GCM + Argon2id mapping encryption, optional CSV/Excel $k$-anonymity (`--k`), and post-masking residual/risk audits.
-- **[`id-extract`](id-extract/index.md)** — Standalone RE2 and check-digit detector (`pip install id-extract`) returning character offsets without modifying text.
+- **[`pdf-anonymizer`](project/index.md)** — Reversible, context-aware document pseudonymizer for PDF, Markdown, plain text, Word (`.docx`), CSV, and Excel (`.xlsx`). Combines linear-time Rust pattern matching (`id-extract`), optional local span NER (GLiNER), and local (Ollama) or remote LLMs with typed placeholders (`PERSON_1`), Rust-accelerated span replacement and $k$-anonymity (`--k`), locked-memory AES-256-GCM + Argon2id mapping encryption, and post-masking residual/risk audits.
+- **[`id-extract`](id-extract/index.md)** — Standalone linear-time Rust regex and check-digit detector (`pip install id-extract`, zero runtime dependencies; plus a zero-Python CLI binary on GitHub Releases) returning character offsets without modifying text.
+- **Zero-Python standalone binaries** — `id-extract` (CLI scanner/scrubber/vault) and `anonymizer-server` (`axum` regex-only HTTP sidecar) published on [GitHub Releases](https://github.com/leo-gan/anonymizer/releases).
 - **[Empirical Evaluation Results](project/eval-results.md)** — Measured mention $F_1$ and leftover rates across 6,761 public documents (Gretel, Presidio synthetic, TAB ECHR court judgments, and domain fixtures).
 
 ### Quick Start

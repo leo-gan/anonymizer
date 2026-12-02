@@ -66,7 +66,7 @@ anonymized, mapping = anonymize_file(
 
 ## Regex-only / offline (no language model)
 
-Air-gapped machines, structured logs, or a cheap first pass: skip the model. Only the RE2 regex stage runs. Checksums (`IBAN_LIKE_1`), `--countries`, `--operator`, leftover scan, and linkage-risk still run. **Names and identity clues will be missed.**
+Air-gapped machines, structured logs, or a cheap first pass: skip the model. Only the linear-time Rust regex stage (`id-extract`) runs. Checksums (`IBAN_LIKE_1`), `--countries`, `--operator`, leftover scan, and linkage-risk still run. **Names and identity clues will be missed.**
 
 **CLI**
 
@@ -486,12 +486,10 @@ save_results(
 
 ## Wrong-looking numbers are not treated as found
 
-A digit sequence can match the syntax of a card number, IBAN, or national ID while being a typo, order ID, or synthetic placeholder (`1234-5678-9012-3456`). After the RE2 regex pass matches the shape, the detector runs a checksum validator where a standard check digit exists (e.g., Luhn for cards, ISO 13616 mod-97 for IBAN, ISO 3779 for VIN, and selected national IDs):
+A digit sequence can match the syntax of a card number, IBAN, or national ID while being a typo, order ID, or synthetic placeholder (`1234-5678-9012-3456`). After the linear-time regex pass matches the shape, the detector runs a native checksum validator where a standard check digit exists (26 validators total — Luhn for cards, ISO 13616 mod-97 for IBAN, Verhoeff for Aadhaar, ISO 3779 for VIN, and national weighted sums):
 
 - If the sum **passes**, the stand-in keeps the real name: `IBAN_1`, `CREDIT_CARD_2`.
-- If the sum **fails**, the number is **still hidden**. The stand-in says so: `IBAN_LIKE_1`, `CREDIT_CARD_LIKE_1`. A mistyped IBAN does not stay on the page.
-
-What gets this extra check today: credit cards, IBANs, vehicle identification numbers, US medical NPI, Canadian SIN, Spanish DNI/NIE, Chinese resident ID, Indian Aadhaar, Brazilian CPF, Italian tax code, and Polish PESEL.
+- If the sum **fails**, most types are **still hidden** with a `_LIKE` suffix (`IBAN_LIKE_1`, `CREDIT_CARD_LIKE_1`) so a mistyped IBAN does not stay on the page; strict bare-digit patterns (such as `RTN_US` or `NHS_GB`) are dropped to avoid noise. See [Check-Digit Algorithms](../id-extract/checksums.md) for the full 26-validator list and policy table.
 
 What does **not**: emails, phones, names, and any type with no well-known extra digit. Those stay “shape only” and never get a `_LIKE` label.
 
@@ -672,11 +670,20 @@ configure_cache(enabled=True)
 
 ## Processing Very Large Documents
 
-The text path reads the whole file, then splits it into chunks for the detectors. It does not stream the bytes, and memory grows with the file. CSV, Excel, and `.docx` are a different path: they load the package in memory and are refused above 50 MiB. Spreadsheets also stop at 500,000 non-empty cells. Word also stops at 100,000 non-empty paragraphs. See [Anonymize a CSV or Excel roster](#anonymize-a-csv-or-excel-roster) and [Anonymize a Word document](#anonymize-a-word-document).
+The default text path (`anonymize_file`) reads the whole file into memory, then splits it into chunks via `split_text_safe` (avoiding character-by-character splitting on long separator-free runs). In-memory CSV, Excel, and `.docx` loading (`load_table` / `load_docx`) enforces hard limits of 50 MiB on disk (plus 500,000 non-empty cells for spreadsheets and 100,000 non-empty paragraphs for Word). See [Anonymize a CSV or Excel roster](#anonymize-a-csv-or-excel-roster) and [Anonymize a Word document](#anonymize-a-word-document).
 
-A regex-only run of a synthetic 100 MB text file (one email, then filler) is the measured point. The harness is `scripts/bench_large_text.py`. Pull-request CI runs that harness on 20 KB so the script still executes. It does not re-time the 100 MB file, because the duration depends on the machine.
+For constant-memory streaming when a known mapping is already built — or for zero-Python regex-only logs — use the Rust-backed streaming paths:
 
-On 27 October 2026 the harness was started on a 100 MB file on Linux 6.8.0-138-generic (x86_64). After 25 minutes and 8 seconds the process was still using one full core, and its peak resident set was 1,947,280 KiB (about 1.86 GiB). The run was stopped there. The file was one email followed by filler, and the profile was regex-only. That measurement is a lower bound on the time. It is not evidence that a 1 GB file succeeds.
+- **Streaming text replacement (SDK):** `pdf_anonymizer_core.spans.replace_entities_file(in_path, out_path, entity_texts, mapping)` streams chunk-by-chunk with an overlap lookahead window in bounded memory.
+- **Streaming CSV replacement (SDK):** `pdf_anonymizer_core.tables.stream_anonymize_csv_file(source_path, dest_path, mapping, entity_texts)` streams row-by-row via the Rust `csv` crate without the 50 MiB / 500,000-cell in-memory cap.
+- **Zero-Python streaming CLI:** The standalone Rust `id-extract` binary (`id-extract scan app.log --line-by-line --format jsonl` or `id-extract scrub`) scans and scrubs plain text or logs with minimal memory footprint.
+
+A regex-only run of a synthetic 100 MB text file (one email, then filler) is the measured point via `scripts/bench_large_text.py` (PR CI runs the same harness at 20 KB to verify it executes):
+
+- **v0.37.0 (chunker fix + Rust `id-extract` & `_native` span kernel):** completed 100 MB in **0.586 s** with **553 MiB** peak RSS (`13.377 s` / `550 MiB` RSS in pure Python after the chunker fix alone).
+- **Historical baseline (27 October 2026, pre-v0.37.0):** stopped after **25 minutes and 8 seconds** with **1.86 GiB** peak RSS while still running.
+
+On realistic prose (641 KB, 100 entities, ~30k spans), `spans.replace_entities` runs in **0.0089 s** via Rust `aho-corasick` (**0.0534 s** in pure Python), down from **12.414 s** prior to v0.37.0. Note that default `anonymize_file` still holds the full prose string in memory and is not a tested 1 GB stream; use the streaming helpers or standalone binary for multi-hundred-megabyte files.
 
 **Practical tips**
 
@@ -896,7 +903,7 @@ This is tests and scripts only. It is not a legal privacy proof.
 
 ## Advanced: Custom First-Stage Regex (SDK only)
 
-The hybrid approach runs a fast deterministic RE2 (google-re2) regex pass before every LLM call.
+The hybrid approach runs a fast deterministic linear-time Rust regex pass (`id-extract`) before every LLM call.
 You can supply your own set (or a filtered slice of the built-in collection):
 
 ```python
@@ -928,14 +935,13 @@ text, mapping = anonymize_file(
 )
 ```
 
-All regex patterns are RE2-safe (linear time, no ReDoS). Entity type keys (upper-cased) become the
+All regex patterns run on the linear-time Rust `regex` engine (no backtracking / no ReDoS; lookarounds and backreferences are disallowed). Entity type keys (upper-cased) become the
 placeholder prefixes (IBAN_3, SSN_US_2, CRYPTO_ETH_1 ...). The LLM stage still runs afterwards and
-adds semantic detections the regex stage could not catch. See `conf.py` (the giant docstring on
-`DEFAULT_REGEX_PATTERNS`) and `regex_ner.py` for the full catalogue and country partitioning rules.
+adds semantic detections the regex stage could not catch. See `conf.py` (`DEFAULT_REGEX_PATTERNS`)
+and the [Identifier Atlas](../id-extract/index.md) for the full catalogue and country partitioning rules.
 
-The default collection already covers the mandatory countries (USA, Canada, UK, Spain, Italy,
-France, India, China) plus 25+ more via dedicated national/tax/driver/VAT/business patterns plus
-universals that apply everywhere (credit cards, IBANs used across Europe, crypto, VIN, MAC, etc.).
+The default collection covers 38 countries (dedicated national, tax, driver, VAT, and business patterns) plus
+18 universal patterns (credit cards, IBANs, crypto, VIN, MAC, etc.) and 31 opt-in patterns.
 
 ---
 

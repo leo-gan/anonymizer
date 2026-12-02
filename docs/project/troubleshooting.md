@@ -129,9 +129,14 @@ Common problems and how to resolve them.
   - Use `-p best-cost` (larger chunks).
   - Manually increase `--characters-to-anonymize` (e.g. 120000 or higher) when using a model with a large context window.
   - The tool uses Markdown-aware splitting for PDFs and `.md` files to preserve structure.
-  - CSV and Excel are in memory. They are refused above 50 MiB or 500,000 non-empty cells.
+  - In-memory CSV and Excel loading (`load_table`) is refused above 50 MiB or 500,000 non-empty cells. For larger CSVs with a known mapping, use `pdf_anonymizer_core.tables.stream_anonymize_csv_file` in Python (constant memory via Rust).
   - Word `.docx` is in memory. It is refused above 50 MiB or 100,000 non-empty paragraphs.
-  - Text and PDF are also read into memory before chunking. There is no tested 1 GB path. See [Processing Very Large Documents](recipes.md#processing-very-large-documents).
+  - Default `anonymize_file` reads text and PDF into memory before chunking (100 MB synthetic text runs in ~0.6 s / ~553 MiB RSS in regex-only mode). For multi-hundred-megabyte plain text or logs, use `spans.replace_entities_file` or the standalone zero-Python `id-extract` binary (`--line-by-line`). See [Processing Very Large Documents](recipes.md#processing-very-large-documents).
+
+## Debugging or Disabling the Rust Native Accelerator
+
+- **Symptom**: You want to verify whether an issue comes from the compiled Rust `_native` extension (`pdf_anonymizer_core._native`) or compare against pure Python.
+- **Fix**: Set `ANONYMIZER_PURE_PYTHON=1` in the environment. `pdf-anonymizer-core` automatically falls back to its pure-Python span, table-privacy, and mapping-crypto implementations with identical behavior. Note that `id-extract` always uses its compiled Rust engine (prebuilt `cp310-abi3` wheels).
 
 ## Excel extra missing
 

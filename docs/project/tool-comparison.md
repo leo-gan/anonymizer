@@ -13,13 +13,13 @@ No single open-source tool covers every anonymization task. This page provides a
 | Dimension | `pdf-anonymizer` & `id-extract` | Textwash | ARX Data Anonymizer | Microsoft Presidio | Custom `spaCy` Script | MAT2 |
 |---|---|---|---|---|---|---|
 | **Primary target** | Multi-format documents & tables (PDF, DOCX, CSV, XLSX, MD, TXT) | Qualitative/social-science plain text | Relational microdata tables | Text & image PII middleware (Python / Docker / Spark) | Custom NLP text pipelines | Binary file metadata scrubbing |
-| **Structured IDs & checksums** | 38 countries, 26 check-digit validators, ReDoS-safe RE2 (`id-extract`) | Limited | Schema-based | Strong US/global recognizers; extensible | Manual regex | None |
+| **Structured IDs & checksums** | 38 countries, 26 check-digit validators, ReDoS-safe Rust regex (`id-extract`) | Limited | Schema-based | Strong US/global recognizers; extensible | Manual regex | None |
 | **Contextual / indirect clues** | `detailed` LLM prompt (`INDIRECT`) + linkage-risk report | Generalizes named categories | Quasi-identifier combinations ($Q$) | Standard NER + context words | Standard NER only | None |
 | **Formal tabular privacy** | Optional CSV/Excel `--k` + $\ell$/$t$ report (basic aid) | None | Full $k$-anonymity, $\ell$-diversity, $t$-closeness, $(\varepsilon,\delta)$-DP, prosecutor/journalist/marketer risk | None | None | None |
 | **Reversible pseudonymization** | Built-in typed coreferent placeholders (`PERSON_1.v_1`) + encrypted/ephemeral maps + audit stats | Consistent replacement tags | Irreversible by design | Requires custom session/vault wrapper for stateful restoration | DIY | Irreversible |
 | **Native file containers** | PDF (Markdown or native redact + metadata wipe), DOCX, CSV, XLSX | Plain text / scripts | CSV / SQL tables | Text + image OCR (`presidio-image-redactor`); PDF layout requires external parsing | DIY | PDF, DOCX, images, audio, video |
 | **Offline / local execution** | Yes (`--no-llm`, CPU GLiNER, or local Ollama) | Yes | Yes (Java desktop/library) | Yes (`spaCy` / transformer locally) | Yes | Yes |
-| **Dependency footprint** | `id-extract`: only `google-re2`. Core: modular PEP 508 extras | Moderate (NLP weights) | JVM | Heavy (`spaCy` + models + optional transformers) | Moderate–heavy | Lightweight system tools |
+| **Dependency footprint** | `id-extract`: zero runtime deps (prebuilt Rust `abi3` wheels) or standalone ~3–4 MiB binary. Core: modular PEP 508 extras + Rust `_native` accelerator | Moderate (NLP weights) | JVM | Heavy (`spaCy` + models + optional transformers) | Moderate–heavy | Lightweight system tools |
 
 ---
 

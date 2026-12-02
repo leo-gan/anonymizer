@@ -34,6 +34,28 @@ The AppArmor profile is `packages/pdf-anonymizer-api/apparmor/docker-anonymizer`
 
 ---
 
+## Standalone Zero-Python Sidecar (`anonymizer-server`)
+
+When you only need deterministic structured detection (`use_llm: false`, `use_ner: false`), the repository also ships a standalone Rust `axum` binary (`crates/anonymizer-server`, ~3.8–5.6 MiB) implementing the exact same JSON contract (`/health`, `/anonymize`, `/deanonymize`, `/verify`, `/report`) with no Python runtime.
+
+| Choice | When to use |
+|---|---|
+| **`pdf-anonymizer-api` (Python FastAPI)** | You need `use_llm: true` (Ollama or cloud LLMs), `use_ner: true` (GLiNER), or Swagger UI (`/docs`). |
+| **`anonymizer-server` (Rust `axum`)** | You want a minimal, high-throughput, zero-Python regex-only sidecar (e.g., distroless container or prebuilt static binary from [GitHub Releases](https://github.com/leo-gan/anonymizer/releases)). |
+
+```bash
+# Run a prebuilt binary from GitHub Releases (or build via `make build-rust-bins`)
+./anonymizer-server --host 127.0.0.1 --port 8000 --max-text-chars 5000000
+
+# Or build the multi-stage distroless container image from repository root
+docker build -f crates/anonymizer-server/Dockerfile -t anonymizer-server .
+docker run --rm -p 127.0.0.1:8000:8000 anonymizer-server
+```
+
+Like `pdf-anonymizer-api`, `anonymizer-server` has **no built-in authentication or TLS** and binds `127.0.0.1:8000` by default (the distroless image binds `0.0.0.0:8000` inside the container, so publish only on `127.0.0.1`). Passing `use_llm: true` or `use_ner: true` to `anonymizer-server` returns HTTP `400`.
+
+---
+
 ## Endpoints
 
 | Method | Path | What it does |

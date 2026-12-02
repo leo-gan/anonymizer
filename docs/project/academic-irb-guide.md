@@ -17,9 +17,9 @@ This guide documents a **100% local workflow** using `pdf-anonymizer-cli` so raw
 
 Choose one of two strictly local execution paths depending on available hardware:
 
-=== "Path A: CPU-only laptop (RE2 + local GLiNER NER)"
+=== "Path A: CPU-only laptop (Rust regex + local GLiNER NER)"
 
-    Best for standard university laptops without a GPU. Detects structured identifiers (RE2 + checksums) plus names, organizations, locations, and dates locally on CPU.
+    Best for standard university laptops without a GPU. Detects structured identifiers (linear-time Rust regex + checksums via `id-extract`) plus names, organizations, locations, and dates locally on CPU.
 
     ```bash
     pip install "pdf-anonymizer-cli[ner,docx,excel]"
@@ -146,7 +146,7 @@ When qualitative narratives remain rich even after pseudonymization, consider **
 
 ### Adaptable IRB Protocol / Methods Paragraph
 
-> *Direct and indirect personal identifiers in interview transcripts and survey tables were first processed locally on an offline workstation using `pdf-anonymizer` (RE2 structured pattern matching with check-digit validation paired with [local GLiNER span NER / local Ollama model name], with zero cloud data transmission). Speaker labels were preserved via a keep-list, and cross-wave consistency was maintained through an AES-256-GCM encrypted mapping file stored separately from the transcripts under owner-only permissions (`0600`) [or: no mapping file was retained (`--ephemeral-mapping`)]. Automated residual-PII and contextual linkage-risk reports were generated for every file, followed by a complete manual review by the research team to catch subtle indirect identifiers prior to [analysis / controlled-access archiving]. Automated tooling served strictly as a first-pass aid rather than a compliance guarantee.*
+> *Direct and indirect personal identifiers in interview transcripts and survey tables were first processed locally on an offline workstation using `pdf-anonymizer` (linear-time structured pattern matching with check-digit validation via `id-extract` paired with [local GLiNER span NER / local Ollama model name], with zero cloud data transmission). Speaker labels were preserved via a keep-list, and cross-wave consistency was maintained through an AES-256-GCM encrypted mapping file stored separately from the transcripts under owner-only permissions (`0600`) [or: no mapping file was retained (`--ephemeral-mapping`)]. Automated residual-PII and contextual linkage-risk reports were generated for every file, followed by a complete manual review by the research team to catch subtle indirect identifiers prior to [analysis / controlled-access archiving]. Automated tooling served strictly as a first-pass aid rather than a compliance guarantee.*
 
 ### Citing the Handbook and Software
 

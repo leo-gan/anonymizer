@@ -21,7 +21,7 @@ pdf-anonymizer run FILE_PATH [FILE_PATH ...] [OPTIONS]
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `--config-profile` / `-p` | `best-quality` \| `best-speed` \| `best-cost` \| `regex-only` | `best-speed` | Predefined bundle of model, prompt, chunk size, overlap, and retry settings (see below). `regex-only` skips the language model. |
-| `--no-llm` | flag | off | Skip the language model. Only the RE2 regex stage runs. Names and identity clues will be missed. Same as `-p regex-only`. |
+| `--no-llm` | flag | off | Skip the language model. Only the linear-time Rust regex stage (`id-extract`) runs. Names and identity clues will be missed. Same as `-p regex-only`. |
 | `--offline` | flag | off | Fail closed if the resolved configuration would call a remote model provider or non-localhost `OLLAMA_HOST`. |
 | `--characters-to-anonymize` | `INTEGER` | `100000` | The character size of each chunk sent to the LLM (overrides profile). |
 | `--prompt-name` | `simple` \| `detailed` | `detailed` | Instruction style sent to the language model (overrides profile). `detailed` also hides identity clues. `simple` does not. |
@@ -78,7 +78,7 @@ pdf-anonymizer run contract.pdf --countries US,GB
 
 See the [Recipes & Common Workflows](recipes.md) page for more profile usage patterns.
 
-The optional HTTP service is a separate package (`pdf-anonymizer-api`). It is not a CLI command. See [HTTP service and Docker](http-service.md).
+The optional HTTP service is a separate package (`pdf-anonymizer-api`, or the standalone Rust `anonymizer-server` binary for regex-only sidecars). It is not a CLI command. See [HTTP service and Docker](http-service.md). For regex-only scanning, scrubbing, and encrypted mapping vault operations without a Python runtime, see the standalone Rust `id-extract` binary in [id-extract Install and API](../id-extract/api.md#standalone-zero-python-cli-binary).
 
 ---
 

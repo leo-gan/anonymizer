@@ -82,7 +82,7 @@ Generative models trained on private records synthesize artificial datasets that
 
 Narrative documents (PDFs, clinical notes, legal filings) lack fixed schemas. Practical text de-identification systems combine three layers of detection:
 
-1. **Deterministic patterns and checksums:** Linear-time regular expressions (RE2) paired with algorithmic validators (Luhn for payment cards, ISO 13616 mod-97 for IBAN, national ID check digits). High precision on structured strings; blind to names and prose context.
+1. **Deterministic patterns and checksums:** Linear-time regular expressions (e.g., Rust `regex` or RE2) paired with algorithmic validators (Luhn for payment cards, ISO 13616 mod-97 for IBAN, national ID check digits). High precision on structured strings; blind to names and prose context.
 2. **Classical and span NER:** Sequence taggers (e.g., spaCy, Microsoft Presidio) and zero-shot span extractors (e.g., GLiNER) detect named entities (`PERSON`, `ORGANIZATION`, `LOCATION`, `DATE`) locally. Sensitive to phrasing and generally unable to detect indirect descriptions without explicit names.
 3. **Contextual LLM detection:** Instruction-tuned language models detect coreferent variations and indirect identifying descriptions (e.g., *"the CEO of Tesla in Austin"*), at higher compute cost and with non-deterministic variance.
 

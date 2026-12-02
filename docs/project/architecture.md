@@ -19,18 +19,23 @@ PDF Anonymizer separates the underlying processing logic (SDK) from the command-
                   +--------------------------------+
                   |     pdf-anonymizer-core        |
                   |  (SDK, merge, mapping, files)  |
+                  |  + Rust _native (fallback Py)  |
                   +---------------+----------------+
                                   |
          +------------------------+------------------------+
          |                        |                        |
          v                        v                        v
-+----------------+       +----------------+       +----------------+
-|   id-extract   |       |   LLM Router   |       | Mapping Engine |
-| RE2 + checksum |       | & API Adapters |       | & Reverser     |
-+----------------+       +----------------+       +----------------+
++------------------+     +----------------+       +--------------------+
+|    id-extract    |     |   LLM Router   |       |  anonymizer-vault  |
+| Rust regex+chk   |     | & API Adapters |       |  & Mapping Engine  |
++------------------+     +----------------+       +--------------------+
+
+Standalone zero-Python binaries (same Rust crates, no Python runtime):
+  id-extract (crates/id-extract-cli)          — scan, scrub, deanonymize, vault
+  anonymizer-server (crates/anonymizer-server) — axum regex-only HTTP sidecar
 ```
 
-`id-extract` finds structured identifiers and returns character offsets. It does not replace text. Core merges those hits with later recognizers, then maps and replaces. The extractor default is every bundled country (`countries="all"`).
+`id-extract` finds structured identifiers via a linear-time Rust `regex::RegexSet` engine (`crates/id-extract-core`) and returns character offsets without modifying text. Core merges those hits with later recognizers, then maps and replaces via compiled Rust `_native` kernels (`crates/anonymizer-core-rs` and `crates/anonymizer-vault`) with a transparent pure-Python fallback (`ANONYMIZER_PURE_PYTHON=1`). LLM adapters, PyMuPDF PDF extraction/OCR/redaction, `python-docx`, `openpyxl`, and GLiNER remain in Python. The extractor default is every bundled country (`countries="all"`).
 
 ---
 
@@ -43,7 +48,7 @@ graph TD
     File[Input File: PDF, MD, TXT, CSV, XLSX] --> Ext[Text Extractor]
     Ext -->|Markdown Converter| RawMD[Raw Markdown String]
     RawMD --> Chunk[Text Chunking]
-    Chunk --> Regex[id-extract RE2 + checksums]
+    Chunk --> Regex[id-extract Rust regex + checksums]
     Chunk --> LLM[LLM Entity Identification]
     Regex --> Merge[Merge detections]
     LLM --> Merge
@@ -76,10 +81,11 @@ graph TD
 *   Rasterize-and-rebuild is the scan fallback, not the digital default. Images, form fields, and some vector drawings can still leak. This is not a legal de-identification certificate.
 
 ### Semantic Chunking
-*   Depending on the `--characters-to-anonymize` parameter (default `100,000` characters), the text is sliced into chunks:
+*   Depending on the `--characters-to-anonymize` parameter (default `100,000` characters), the text is sliced into chunks via `split_text_safe`:
     *   **Markdown/PDF**: Uses `langchain_text_splitters.MarkdownTextSplitter` to avoid cutting headers or code blocks midway.
     *   **Text/Fallback**: Uses `langchain_text_splitters.RecursiveCharacterTextSplitter`.
-*   This keeps individual requests within LLM token constraints and limits memory footprints.
+    *   **Separator-free runs**: Oversized runs without whitespace or newlines are sliced directly in $O(N)$ instead of falling back to LangChain's character-by-character `""` split, avoiding multi-gigabyte temporary string allocations.
+*   This keeps individual requests within LLM token constraints and bounds memory footprints.
 
 ### Linkage-risk report
 *   After masking, the CLI scores clumps of stand-in types in the same passage (job + company + place).
@@ -91,8 +97,8 @@ graph TD
 *   The file is not rewritten. `--verify-llm` adds an optional second read by the language model. `pdf-anonymizer verify` runs the same scan later.
 
 ### Regex first pass (with checksums)
-*   Each chunk is scanned with the RE2 pattern library (emails, cards, IBANs, national IDs, and so on).
-*   A hit that has a cheap extra digit check (card Luhn, IBAN mod-97, VIN check digit, a few national IDs) is relabeled ``TYPE_LIKE`` if that check fails (for example ``IBAN_LIKE``). The text is still replaced. A verified hit keeps the real type and wins if both labels appear for the same span. Listing ``IBAN`` in ``--anonymized-entities`` also includes ``IBAN_LIKE``.
+*   Each chunk is scanned with the linear-time Rust `id-extract` pattern library (`regex::RegexSet`, 146 patterns across 38 countries plus universal and opt-in catalogs).
+*   A hit that has a registered check digit (26 validators: card Luhn, IBAN mod-97, Verhoeff, VIN, national checks) is relabeled ``TYPE_LIKE`` if that check fails (for example ``IBAN_LIKE``), or dropped for strict bare-digit types. A verified hit keeps the real type and wins if both labels appear for the same span. Listing ``IBAN`` in ``--anonymized-entities`` also includes ``IBAN_LIKE``.
 
 ### LLM Entity Identification
 *   Each chunk is sent to the selected LLM provider along with the chosen prompt.
@@ -109,9 +115,9 @@ To solve coreference problems (e.g. associating "Dr. Smith", "Smith", and "Dr. J
 *   **Variations Handling**: If an entity is a partial or varied reference of a base form (e.g. "John" vs. "John Doe"), a sub-variant placeholder is generated (e.g., `PERSON_1.v_1`). This tracks how the text refers to the individual without losing syntactic differences.
 
 ### Span-based replacement
-*   Mentions are located in the full document with word-boundary rules.
-*   Overlapping hits are resolved longest-first (`John Doe` wins over the inner `John`).
-*   Slices are written from the end of the string so earlier offsets stay valid.
+*   Mentions are located in the full document with word-boundary rules via single-pass `aho-corasick` in `crates/anonymizer-core-rs` (or `str.find` boundary checks in the pure-Python fallback).
+*   Overlapping hits are resolved longest-first (`John Doe` wins over the inner `John`) in $O(S \log S)$ time (`BTreeMap` in Rust; `bisect_right` in Python).
+*   Replacements are emitted in a single forward pass. For multi-hundred-megabyte plain text files, `spans.replace_entities_file` streams chunk-by-chunk with an overlap lookahead window in bounded memory.
 
 ### Per-type operators
 *   Default write is still `replace` (`PERSON_1`).
@@ -148,16 +154,16 @@ To solve coreference problems (e.g. associating "Dr. Smith", "Smith", and "Dr. J
 
 ### Table path (CSV / Excel)
 *   `.csv` and `.xlsx` never enter `load_and_extract_text_from_file`. `tables.load_table` walks cells; apply writes cells. The file is not flattened into one replacement buffer.
-*   **Regex** runs per-cell on `text` and formula-cached strings only. Number and date cells skip regex so employee IDs and quantities are not shredded.
+*   **Regex** runs in batched native calls (`id_extract.extract_many`) on `text` and formula-cached strings only. Number and date cells skip regex so employee IDs and quantities are not shredded.
 *   **LLM** sees row-addressed batches (`[Sheet!A2] Name: …`), including serialized number/date cells. A hit is kept only if `locate_spans` finds it in some cell.
-*   **Apply** is `replace_entities` on each cell's `search_text` with the same `entity["text"]` list the text engine uses.
+*   **Apply** is `replace_entities` on each cell's `search_text` with the same `entity["text"]` list the text engine uses. For CSV files above the 50 MiB / 500,000-cell in-memory cap, `tables.stream_anonymize_csv_file` streams row-by-row via the Rust `csv` crate in constant memory.
 *   **Review flatten** (`v1 | v2 | …`, blank line after every row) is what `anonymize_file` returns for tables. `verify` and `report` score that flatten, not raw CSV bytes.
 *   Excel writes cached values only (no formulas). Charts, comments, headers/footers, validation lists, defined names, and hyperlinks are left as-is.
-*   Default table mode is cell-level pseudonymization. Passing `--k` enables optional table-only $k$-anonymity generalization/suppression (`table_privacy.py`) with prosecutor risk, $\ell$-diversity, and $t$-closeness reporting (`*.table_privacy.json`). That mode applies only to CSV/Excel, not prose documents.
+*   Default table mode is cell-level pseudonymization. Passing `--k` enables optional table-only $k$-anonymity generalization/suppression (`table_privacy.py`, accelerated by pre-interned integer-ID equivalence-class search in `crates/anonymizer-core-rs`) with prosecutor risk, $\ell$-diversity, and $t$-closeness reporting (`*.table_privacy.json`). That mode applies only to CSV/Excel, not prose documents.
 
 ### Word path (DOCX)
 *   `.docx` never enters `load_and_extract_text_from_file`. `word.load_docx` walks visible paragraph text in the main document, headers, footers, footnotes, endnotes, comments, and glossary parts; apply writes those same nodes. Field codes (`w:instrText`) and external hyperlink targets are separate blocks.
-*   **Regex** runs per block on the concatenated visible text of each paragraph (runs are joined so `jane` + `@` + `acme.com` is one email).
+*   **Regex** runs in batched native calls (`id_extract.extract_many`) on the concatenated visible text of each paragraph (runs are joined so `jane` + `@` + `acme.com` is one email).
 *   **LLM** sees the part-wise flatten. A hit is kept only if `locate_spans` finds it in some block.
 *   **Apply** is `replace_entities` on each block's `search_text` with the same `entity["text"]` list the text engine uses. Replacement text is written into the first `w:t` of the paragraph; later runs are cleared. Intra-run formatting after the first run is not preserved.
 *   **Review flatten** (`# Part: /word/document.xml` then paragraphs) is what `anonymize_file` returns for Word. `verify` and `report` score that flatten, not the ZIP bytes.

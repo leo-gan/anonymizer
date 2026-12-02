@@ -6,7 +6,7 @@ This guide details how to set up PDF Anonymizer for development or programmatic 
 
 ## Development Installation (Monorepo)
 
-The repository uses **`uv`**, a fast Python package installer and resolver. Ensure you have `uv` installed. If not, follow the [official Astral installation instructions](https://astral.sh/docs/uv#installation).
+The repository uses **`uv`** for Python dependencies and **Cargo (Rust 1.87+)** for the native Rust crates under `crates/`. Install [`uv`](https://astral.sh/docs/uv#installation) and [Rust (`rustup`)](https://rustup.rs/) if you plan to build from source. End-user `pip install` downloads prebuilt `cp310-abi3` wheels and does **not** require a Rust compiler.
 
 ### Steps
 1.  **Clone the repository**:
@@ -20,9 +20,14 @@ The repository uses **`uv`**, a fast Python package installer and resolver. Ensu
     ```bash
     uv sync --group dev
     ```
-    This sync command will install the CLI, core library, the Excel extra (`openpyxl`), the Word extra (`python-docx`), and the dependencies for all supported LLM providers (`google`, `ollama`, `huggingface`, `openrouter`, `openai`, `anthropic`).
+    This sync command installs `id-extract`, `pdf-anonymizer-core`, `pdf-anonymizer-cli`, `pdf-anonymizer-api`, the Excel extra (`openpyxl`), the Word extra (`python-docx`), and the dependencies for all supported LLM providers (`google`, `ollama`, `huggingface`, `openrouter`, `openai`, `anthropic`).
 
-3.  **Activate the virtual environment**:
+3.  **Rebuild native Rust extensions after editing `crates/`**:
+    ```bash
+    make build-native-dev
+    ```
+
+4.  **Activate the virtual environment**:
     ```bash
     source .venv/bin/activate
     ```
@@ -31,9 +36,9 @@ The repository uses **`uv`**, a fast Python package installer and resolver. Ensu
 
 ## Installing as a Library Dependency
 
-If you are using `id-extract`, `pdf-anonymizer-core`, or `pdf-anonymizer-cli` in a separate external project, you can install them via `pip` or `uv`.
+If you are using `id-extract`, `pdf-anonymizer-core`, or `pdf-anonymizer-cli` in a separate external project, you can install them via `pip` or `uv`. Prebuilt `cp310-abi3` wheels for `id-extract` and `pdf-anonymizer-core` cover Linux (`x86_64`, `aarch64` manylinux), macOS (`arm64`, `x86_64`), and Windows (`amd64`) on Python 3.10+.
 
-`id-extract` is the RE2 detector. It returns placements and does not replace text. `pip install id-extract` ships every bundled country. Narrow the set at call time with `extract(..., countries=["CA", "FR", "GB"])` or the CLI `--countries` flag. Standalone guide: [id-extract](../id-extract/index.md).
+`id-extract` is the linear-time Rust regex and checksum detector with **zero runtime dependencies**. It returns placements and does not replace text. `pip install id-extract` ships every bundled country. Narrow the set at call time with `extract(..., countries=["CA", "FR", "GB"])` or the CLI `--countries` flag. Standalone guide: [id-extract](../id-extract/index.md).
 
 ```bash
 pip install id-extract
@@ -76,6 +81,23 @@ Scanned PDFs need the **Tesseract** binary on `PATH` and the `--ocr` flag. That 
 
 ---
 
+## Standalone Zero-Python Binaries
+
+For regex-only workflows without Python, download `id-extract` (CLI scanner/scrubber/vault) or `anonymizer-server` (`axum` HTTP sidecar) from [GitHub Releases](https://github.com/leo-gan/anonymizer/releases) (Linux `x86_64`/`aarch64`, macOS `aarch64`, Windows `x86_64`), and verify downloads against `SHA256SUMS` or GitHub provenance attestations:
+
+```bash
+sha256sum -c SHA256SUMS --ignore-missing
+gh attestation verify id-extract-x86_64-unknown-linux-gnu --repo leo-gan/anonymizer
+```
+
+Or build both binaries locally with Rust 1.87+:
+
+```bash
+make build-rust-bins
+```
+
+---
+
 ## Environment Variables Configuration
 
 To run the anonymizer with cloud providers, you must supply API credentials. The CLI automatically loads a `.env` file from the directory where the command is executed or any parent directory. 
@@ -106,18 +128,25 @@ ANONYMIZER_MAPPING_KEY="a long secret"
 
 # Optional: seed for --operator TYPE=fake (same person → same fake)
 ANONYMIZER_FAKE_SECRET="another long secret"
+
+# Optional: secret for --operator TYPE=encrypt (ENC1_... AES-256-GCM tokens)
+ANONYMIZER_ENCRYPT_SECRET="another long secret"
+
+# Optional: bypass compiled Rust _native kernels in pdf-anonymizer-core (debugging/fallback)
+# ANONYMIZER_PURE_PYTHON="1"
 ```
 
-`ANONYMIZER_MAPPING_KEY` is optional. Without it, maps stay plaintext JSON. `ANONYMIZER_FAKE_SECRET` is required when an operator is `fake`. There is no built-in seed.
+`ANONYMIZER_MAPPING_KEY` is optional. Without it, maps stay plaintext JSON. `ANONYMIZER_FAKE_SECRET` is required when an operator is `fake`, and `ANONYMIZER_ENCRYPT_SECRET` when an operator is `encrypt`. There are no built-in secrets.
 
 ---
 
 ## Verifying the Setup
 
-To verify that the installation succeeded and all package internal references are valid, run the automated test suite:
+To verify that the installation succeeded and all Python and Rust tests pass, run:
 
 ```bash
 uv run pytest
+make rust-test
 ```
 
 If the tests pass, you are ready to use the CLI tool!

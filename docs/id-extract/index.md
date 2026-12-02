@@ -1,5 +1,5 @@
 ---
-description: Standalone RE2 and check-digit structured identifier detector across 38 countries with official issuing-agency and statutory citations.
+description: Standalone linear-time Rust regex and check-digit structured identifier detector across 38 countries with official issuing-agency and statutory citations.
 ---
 
 # id-extract
@@ -34,20 +34,22 @@ CLI users of the anonymizer pass the same filter as `--countries AU,GB`.
 
 ## What this package is
 
-The detector is a RE2 regular-expression pass plus a few cheap checksums (Luhn for cards, ISO 13616 mod-97 for IBAN, and a short list of national checks). A match that fails its checksum is kept and labeled `TYPE_LIKE` (for example `IBAN_LIKE`) so a mistyped number is still found.
+The detector runs a linear-time Rust regular-expression pass (`regex::RegexSet`, immune to catastrophic backtracking / ReDoS) plus 26 native check-digit validators (Luhn for cards, ISO 13616 mod-97 for IBAN, Verhoeff for Aadhaar, and national weighted sums). It has **zero runtime dependencies** and ships prebuilt `cp310-abi3` wheels for Linux, macOS, and Windows. A match that fails its checksum is kept and labeled `TYPE_LIKE` (for example `IBAN_LIKE`) so a mistyped number is still found, except for strict bare-digit patterns that are dropped.
 
 It is not a legal determination. A hit means the text looked like that identifier. It does not mean the number was issued, is still valid, or that a cited statute applies to the document.
 
 ## Independent of the anonymizer
 
-You do not need `pdf-anonymizer-core` to use this package. The anonymizer depends on `id-extract` for its first stage. Replacement, mapping, and file I/O stay in the anonymizer.
+You do not need `pdf-anonymizer-core` to use this package. The anonymizer depends on `id-extract` for its first stage. Replacement, mapping, and multi-format document I/O stay in the anonymizer. For shell pipelines and log scrubbing without a Python runtime, GitHub Releases also ship a standalone Rust `id-extract` binary (`scan`, `scrub`, `deanonymize`, `vault`).
 
 | Need | Use |
 |---|---|
 | Find IDs in a string | `id_extract.extract` |
+| Batch-scan many strings (CSV cells, log lines) | `id_extract.extract_many` |
 | List bundled countries | `id_extract.available_countries()` |
-| Get the RE2 map | `id_extract.patterns(countries=["AU"])` |
-| Hide the values in a file | `pdf-anonymizer-cli` |
+| Get the regex pattern map | `id_extract.patterns(countries=["AU"])` |
+| Scan / scrub / vault in shell without Python | Standalone `id-extract` binary ([Install and API](api.md#standalone-zero-python-cli-binary)) |
+| Hide values in PDF, DOCX, CSV, or XLSX | `pdf-anonymizer-cli` |
 
 ## Pages in this guide
 

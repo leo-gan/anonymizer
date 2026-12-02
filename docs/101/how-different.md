@@ -14,7 +14,7 @@ Lectures 1–8 covered vendor-neutral privacy theory, threat models, file-format
 
 | Concept (Lectures 3–7) | Implementation in `pdf-anonymizer` |
 |---|---|
-| **Deterministic patterns + checksums** | First-stage RE2 library (`id-extract`) covering universal identifiers and 38 national catalogs. Failed checks (Luhn, IBAN mod-97, Verhoeff, national checks) remain masked as `TYPE_LIKE` (e.g., `IBAN_LIKE_1`) or are dropped for bare digit runs; see [Check-Digit Algorithms](../id-extract/checksums.md). |
+| **Deterministic patterns + checksums** | First-stage linear-time Rust regex library (`id-extract`, zero runtime dependencies) covering 18 universal identifiers, 38 national catalogs, and 31 opt-in patterns. Failed checks (26 validators: Luhn, IBAN mod-97, Verhoeff, national checks) remain masked as `TYPE_LIKE` (e.g., `IBAN_LIKE_1`) or are dropped for bare digit runs; see [Check-Digit Algorithms](../id-extract/checksums.md). |
 | **Span NER and LLM detection** | Optional local span NER (GLiNER) for names/organizations, plus multi-provider LLM NER (local Ollama or remote APIs) with `simple`, `detailed`, and `hipaa` prompt templates. |
 | **Reversible pseudonymization** | Span-based replacement (longest-span-wins) producing typed, coreferent placeholders (`PERSON_1`, `PERSON_1.v_1`) and a separate mapping file (`*.mapping.json`, optional AES-256-GCM + Argon2id with source-hash AAD `*.mapping.json.enc`, or in-memory `--ephemeral-mapping`). |
 | **Container sanitization** | Native PDF write (`--output-pdf` / `--redact`) excises glyphs, strips `/Info`, XMP, attachments, and annotations, and compacts without `/Prev` history; `.docx` joins runs and skips `w:del`; `.xlsx` writes cached values only. |
@@ -56,7 +56,7 @@ pdf-anonymizer run notes.pdf --prompt-name detailed
 Permanent redaction (`<REDACTED>`) destroys referential structure, making downstream summarization, translation, or analysis unreliable. Typed placeholders preserve grammatical roles and cross-sentence coreference:
 
 1. **Base-form consolidation:** Coreferent mentions (*"Dr. John Smith"*, *"Dr. Smith"*, *"Smith"*) are grouped under a canonical base form so all variants receive a shared root (`PERSON_1`, `PERSON_1.v_1`).
-2. **Span-based replacement:** Mentions are located by character interval `[start, end)`. Overlapping hits resolve longest-first (`John Doe` takes precedence over inner `John`), and slices are rewritten back-to-front so earlier offsets stay valid.
+2. **Span-based replacement:** Mentions are located by character interval `[start, end)` via single-pass `aho-corasick` in Rust (with pure-Python fallback). Overlapping hits resolve longest-first (`John Doe` takes precedence over inner `John`) in $O(S \log S)$ time, and replacements are emitted in a single forward pass.
 3. **Separated key custody:** The masked document can be sent to an external service or analyst while the mapping stays local. For sensitive environments, the mapping can be encrypted with AES-256-GCM + Argon2id bound via AAD to the source file SHA-256 (`--mapping-passphrase` / `ANONYMIZER_MAPPING_KEY`), or kept strictly in memory (`--ephemeral-mapping`). See [Mapping Security](../project/mapping-security.md).
 4. **Audited restoration:** Running `pdf-anonymizer deanonymize` restores base placeholders and `.v_N` variants locally and emits `*.deanonymization_stat.json` recording `unused_mappings` and `not_found_mappings`.
 
@@ -73,7 +73,7 @@ Sending raw sensitive documents to a public cloud API solely to anonymize them s
 Empirical trade-offs are published rather than assumed. On a 6,761-document benchmark combining Gretel, Presidio synthetic, TAB court cases, and domain fixtures ([Evaluation Results](../project/eval-results.md)):
 
 - **Regex-only:** mention $F_1 = 0.262$, overall leftover rate $57.6\%$, structured leftover rate $3.9\%$.
-- **RE2 + local Gemma 4 12B (`detailed`):** mention $F_1 = 0.564$, overall leftover rate $24.1\%$, structured leftover rate $0.1\%$, with leftovers under $7\%$ in every domain except TAB legal judgments (where unmasked dates and demographic quasi-identifiers dominate).
+- **Regex + local Gemma 4 12B (`detailed`):** mention $F_1 = 0.564$, overall leftover rate $24.1\%$, structured leftover rate $0.1\%$, with leftovers under $7\%$ in every domain except TAB legal judgments (where unmasked dates and demographic quasi-identifiers dominate).
 
 ---
 
@@ -87,7 +87,7 @@ Empirical trade-offs are published rather than assumed. On a 6,761-document benc
 | **Checksum validation** | Not applicable | Type-dependent (often dropped on fail) | Failed checksums preserved as `TYPE_LIKE` |
 | **Reversibility** | Irreversible by design | Primarily redaction/replacement | Typed placeholders + optional encrypted mapping |
 | **Local / offline operation** | Yes | Yes | Yes (regex-only, local GLiNER, or local Ollama) |
-| **Memory & scale limits** | Bounded by table size | Streaming possible per record | Text chunked in memory; tables/DOCX capped at 50 MiB |
+| **Memory & scale limits** | Bounded by table size | Streaming possible per record | Text/PDF chunked in memory; `.xlsx`/`.docx` capped at 50 MiB; constant-memory Rust streaming helpers for large plain text & CSV |
 
 ---
 

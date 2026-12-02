@@ -8,9 +8,9 @@ pip install id-extract
 uv add id-extract
 ```
 
-The only runtime dependency is `google-re2`. Python 3.10 or newer.
+Zero runtime dependencies. Powered by a compiled Rust linear-time engine (`crates/id-extract-core` using `regex::RegexSet`), distributed as prebuilt PyO3 `cp310-abi3` wheels for Linux (`x86_64`, `aarch64` manylinux), macOS (`arm64`, `x86_64`), and Windows (`amd64`), covering Python 3.10 or newer.
 
-There are no per-country extras. One install ships every bundled country. Select countries when you call `extract`.
+There are no per-country extras. One install ships every bundled country. Select countries when you call `extract` or `extract_many`.
 
 ## `extract`
 
@@ -22,8 +22,8 @@ extract(text, patterns=None, *, countries="all", opt_in=None) -> list[Entity]
 
 | Argument | Meaning |
 |---|---|
-| `text` | The string to scan. Offsets are indexes in this string. |
-| `patterns` | Optional RE2 map. When given, `countries` is ignored. |
+| `text` | The string to scan. Offsets are character indexes in this string. |
+| `patterns` | Optional linear-time regex map. When given, `countries` and `opt_in` are ignored. |
 | `countries` | `"all"` (default), one ISO-2 code, or a list. `UK` is treated as `GB`. |
 | `opt_in` | `None` (default) loads no state, provincial, or industry pattern. `"all"` or `True` loads every selective one for the selected countries. A list of keys loads those keys, including broad digit-only patterns. |
 
@@ -40,13 +40,23 @@ Each entity is:
 
 Unknown country codes raise `ValueError`.
 
+## `extract_many`
+
+```python
+from id_extract import extract_many
+
+extract_many(texts, patterns=None, *, countries="all", opt_in=None) -> list[list[Entity]]
+```
+
+Scans an iterable of strings in a single native call while releasing the Python GIL. Returns one `list[Entity]` per input string in order. Prefer `extract_many` over looping `extract` on CSV cells, log lines, or document paragraphs to avoid per-call Python/FFI overhead.
+
 ## `patterns` and `available_countries`
 
 ```python
 from id_extract import available_countries, patterns
 
 available_countries()                 # ['AR', 'AT', 'AU', ...]
-patterns(countries=["AU"])            # dict of RE2 strings
+patterns(countries=["AU"])            # dict of linear-time regex strings
 patterns(countries="all")             # full map, including universal keys
 patterns(countries=["US"], opt_in="all")
 patterns(opt_in=["LICENSE_IL_US"])    # one broad key, not in "all"
@@ -67,6 +77,26 @@ Types with a check today: `CREDIT_CARD`, `IBAN`, `VIN`, `MEDICAL_NPI_US`, `SIN_C
 ## Filter used by the anonymizer
 
 `pdf-anonymizer-core` still imports `filter_regex_patterns` from this package. `None` or an empty list means the full map, which matches the historical CLI default.
+
+## Standalone Zero-Python CLI Binary
+
+Each [GitHub Release](https://github.com/leo-gan/anonymizer/releases) ships a standalone native `id-extract` binary (`crates/id-extract-cli`, ~2.9–4.3 MiB, no Python required) for Linux (`x86_64`, `aarch64`), macOS (`aarch64`), and Windows (`x86_64`). You can also build it from source with `cargo build --release -p id-extract-cli`.
+
+Subcommands:
+
+- `id-extract scan [FILE|-]` — scan a file or stdin (`--countries`, `--opt-in`, `--format json|jsonl|table`, `--line-by-line` streaming for logs/NDJSON).
+- `id-extract scrub [FILE|-]` — regex-only reversible replacement, masking, or deterministic `ENC1_` encryption (`-o`, `-m`/`--mapping-out`, `--min-confidence`, `--operator TYPE=replace|mask|encrypt`, `--mapping-passphrase` / `--passphrase-env`).
+- `id-extract deanonymize <FILE|-> <MAPPING>` — restore placeholders and `ENC1_` tokens using plaintext or v1/v2 encrypted mapping envelopes (`--source-sha256`, `--encrypt-secret`, wire-compatible with `pdf-anonymizer`).
+- `id-extract vault encrypt|decrypt|inspect` — lock, unlock, or validate encrypted mapping envelopes directly in locked native memory (`mlock` + `MADV_DONTDUMP` + `zeroize`).
+
+```bash
+# Stream-scan a log file as JSONL
+id-extract scan app.log --countries US,GB --line-by-line --format jsonl
+
+# Scrub stdin and write an Argon2id-encrypted mapping using ANONYMIZER_MAPPING_KEY
+ANONYMIZER_MAPPING_KEY='a long secret' id-extract scrub notes.txt \
+  -o notes.scrubbed.txt -m notes.mapping.json.enc --passphrase-env ANONYMIZER_MAPPING_KEY
+```
 
 ## Version
 

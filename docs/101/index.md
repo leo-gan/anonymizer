@@ -34,7 +34,7 @@ A concise, academic-style reference and nine-lecture curriculum covering statist
 
 | Lecture | Topic | Key Concepts |
 |---|---|---|
-| [9. Case Study: `pdf-anonymizer`](how-different.md) | Concrete system design | Mapping Lectures 1–8 onto hybrid RE2 + GLiNER + LLM detection, indirect identifiers, span replacement, and measured quality. |
+| [9. Case Study: `pdf-anonymizer`](how-different.md) | Concrete system design | Mapping Lectures 1–8 onto hybrid Rust regex + GLiNER + LLM detection, indirect identifiers, span replacement, and measured quality. |
 
 ---
 

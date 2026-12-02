@@ -12,7 +12,7 @@ This guide shows two integration patterns: **in-memory Python** (`pdf-anonymizer
 
 ## Pattern 1: In-Memory Python Round-Trip (No Disk Artifacts)
 
-When masking retrieved RAG chunks or user prompts in memory, call `anonymize_text_content` locally (using RE2 + optional local GLiNER NER or Ollama), send only the masked text to your frontier LLM, and restore placeholders with `restore_placeholders_in_text`:
+When masking retrieved RAG chunks or user prompts in memory, call `anonymize_text_content` locally (using linear-time Rust regex via `id-extract` + optional local GLiNER NER or Ollama), send only the masked text to your frontier LLM, and restore placeholders with `restore_placeholders_in_text`:
 
 ```python
 from pdf_anonymizer_core.conf import filter_regex_patterns
@@ -27,7 +27,7 @@ raw_chunk = (
     "approved the transfer on 2026-04-12."
 )
 
-# 1. Mask locally (use_llm=False + use_ner=True uses local RE2 + CPU GLiNER)
+# 1. Mask locally (use_llm=False + use_ner=True uses local Rust regex + CPU GLiNER)
 masked_text, mapping = anonymize_text_content(
     full_text=raw_chunk,
     text_pages=[raw_chunk],
@@ -63,10 +63,15 @@ LLMs occasionally rephrase tokens (`PERSON_1` → `Person 1`) if not instructed 
 
 ## Pattern 2: Local HTTP Sidecar (Docker / Non-Python Services)
 
-For polyglot backends or gateway-level masking, run `pdf-anonymizer-api` on localhost or an internal Docker Compose network:
+For polyglot backends or gateway-level masking, run `pdf-anonymizer-api` (FastAPI, supports `use_ner` / `use_llm`) or the zero-Python Rust `anonymizer-server` sidecar (regex-only, same JSON contract) on localhost or an internal Docker network:
 
 ```bash
+# Python FastAPI sidecar (supports optional GLiNER NER and LLMs)
 docker compose -f packages/pdf-anonymizer-api/docker-compose.yml up --build
+
+# Or zero-Python Rust distroless sidecar (regex-only)
+docker build -f crates/anonymizer-server/Dockerfile -t anonymizer-server .
+docker run --rm -p 127.0.0.1:8000:8000 anonymizer-server
 ```
 
 Call `POST /anonymize` before the upstream LLM request and `POST /deanonymize` on the response:

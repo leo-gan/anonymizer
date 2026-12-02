@@ -4,7 +4,7 @@ description: Mathematical overview of check-digit algorithms (Luhn, ISO 13616 mo
 
 # Identifier Syntax and Check-Digit Algorithms
 
-Regular expressions match only **lexical shape** — digit counts, prefixes, and delimiters. In free text, shapes alone collide frequently with order numbers, timestamps, section headings, and serial codes. Because regular-expression engines like RE2 cannot compute arithmetic check digits, `id-extract` pairs linear-time syntax matching with a second deterministic **checksum validation** stage (`id_extract/checksums.py`).
+Regular expressions match only **lexical shape** — digit counts, prefixes, and delimiters. In free text, shapes alone collide frequently with order numbers, timestamps, section headings, and serial codes. Because linear-time regular-expression engines (such as Rust `regex` or RE2) cannot compute arithmetic check digits, `id-extract` pairs linear-time syntax matching with a second deterministic **checksum validation** stage (implemented natively in `crates/id-extract-core` and re-exported through `id_extract/checksums.py`).
 
 ---
 

@@ -19,7 +19,7 @@ from pdf_anonymizer_core.core import anonymize_file
 *   `prompt_template` (`str`): The prompt template string containing instructions for entity masking.
 *   `model_name` (`str`): The target model name (e.g. `"gemini-2.5-flash"`, `"google/gemini-2.5-pro"`, `"ollama/phi4-mini"`).
 *   `anonymized_entities` (`list[str]`, optional): Type filter (e.g. `["PERSON", "ORGANIZATION"]`). Listing `IBAN` also includes `IBAN_LIKE`.
-*   `regex_patterns` (`dict`, optional): First-stage RE2 map. Defaults to `DEFAULT_REGEX_PATTERNS` from `id-extract` (`countries="all"`). Use `filter_regex_patterns(["US", "GB"])` to keep only some national IDs. Detection-only callers can import `from id_extract import extract` instead of going through core.
+*   `regex_patterns` (`dict`, optional): First-stage linear-time regex map. Defaults to `DEFAULT_REGEX_PATTERNS` from `id-extract` (`countries="all"`). Use `filter_regex_patterns(["US", "GB"])` to keep only some national IDs. Detection-only callers can import `from id_extract import extract, extract_many` instead of going through core.
 *   `operators` (`dict[str, str]`, optional): Type → `replace` / `mask` / `hash` / `generalize` / `shift` / `fake`. Unlisted types stay `replace`.
 *   `fake_secret` (`str`, optional): Seed for `fake`. Same person + type + secret → same fake.
 *   `seed_mapping` (`dict[str, str]`, optional): Original → written map from a previous file so Ada stays `PERSON_1`.
@@ -220,9 +220,28 @@ print("\n--- Restored Text Output (first 500 chars) ---")
 print(restored_text[:500] + "\n...")
 ```
 
-You can also pass a custom list for `anonymized_entities` or supply your own `regex_patterns` dict for the first-stage NER (now RE2-powered with 70+ patterns for 30+ countries; see Recipes for examples and `conf.DEFAULT_REGEX_PATTERNS`).
+You can also pass a custom list for `anonymized_entities` or supply your own `regex_patterns` dict for the first-stage regex pass (powered by `id-extract`'s linear-time Rust engine with 146 patterns across 38 countries; see Recipes for examples and `conf.DEFAULT_REGEX_PATTERNS`).
 
-### Advanced: Caching and Full Control
+### Advanced: Streaming, Native Vault I/O, and Caching
+
+When the compiled Rust `_native` module is loaded (default in prebuilt wheels; set `ANONYMIZER_PURE_PYTHON=1` to force the pure-Python fallback), additional constant-memory and locked-memory helpers are available:
+
+```python
+from pdf_anonymizer_core.spans import replace_entities_file
+from pdf_anonymizer_core.tables import stream_anonymize_csv_file
+from pdf_anonymizer_core.mapping_crypto import (
+    decrypt_mapping_from_file,
+    encrypt_mapping_to_file,
+)
+
+# Constant-memory chunked text and CSV replacement using an existing mapping
+replace_entities_file("large.txt", "large.anon.txt", list(mapping), mapping)
+rows, modified = stream_anonymize_csv_file("large.csv", "large.anon.csv", mapping, list(mapping))
+
+# Locked-memory mapping file encryption/decryption (reads ANONYMIZER_MAPPING_KEY directly in Rust when passphrase=None)
+encrypt_mapping_to_file("data/mappings/doc.mapping.json.enc", {v: k for k, v in mapping.items()})
+restored_map = decrypt_mapping_from_file("data/mappings/doc.mapping.json.enc")
+```
 
 LLM response caching is **off by default** (cached entries contain both the source chunk and extracted entities). Enable or relocate it explicitly with `configure_cache`:
 

@@ -23,6 +23,8 @@ app.log
 *.pdf
 dist
 build
+target
+**/*.abi3.so
 docs/temp
 .env
 .pypirc
